@@ -6,6 +6,7 @@
   "ReaderReadAHead": 95,
   "PeersListenPort": 42100,
   "RetrackersMode": 1,
+  "TorrentDisconnectTimeout": 300,
   "DisableUPNP": false,
   "DisableDHT": false,
   "DisablePEX": false
