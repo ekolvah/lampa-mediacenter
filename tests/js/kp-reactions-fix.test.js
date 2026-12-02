@@ -32,6 +32,7 @@ const plain = (x) => JSON.parse(JSON.stringify(x));
 // appready — window.appready; scan, recs — ключи recomends_scan и recomends_list. Storage.get отдаёт
 // один объект на ключ, как ядро; Storage.set шлёт change в Storage.listener, записи — в calls.sets.
 // seen — ключ kp_now_watching_seen (память рядов «Сейчас смотрят»), по умолчанию его нет.
+// random — числа, которые по очереди отдаёт Math.random, дальше 0 (страница 1 ряда новинок).
 // defer: find/ и search/ отвечают, когда тест зовёт колбэк из calls.late.
 // Рекомендации на Главной (design.md kp-main-recommendations): Recomends.get повторяет get$4 ядра над
 // recomends_list, Router.call пишет вызовы в calls.routes, Arrays.shuffle — копия без перестановки;
@@ -183,8 +184,10 @@ function load(over) {
     getElementById: (id) => calls.styles.find((el) => el.id === id) || null,
     head: { appendChild(el) { calls.styles.push(el); } },
   };
+  const randoms = (opts.random || []).slice();
   const ctx = {
     Lampa: { Api: { sources: { KP, tmdb, cub } }, Reguest, Select, Listener, Storage, Favorite, Account, Noty, Activity, Recomends, Router, Arrays, Lang, Maker },
+    Math: Object.assign(Object.create(Math), { random: () => (randoms.length ? randoms.shift() : 0) }),
     document,
     appready: opts.appready,
     $: element,
@@ -1894,16 +1897,20 @@ const portionTitles = (got) => got.map((p) => (p === 'end' ? p : titlesOf(p)));
 // карточка film(<заголовок>), 5 страниц. Заголовок ряда «Сейчас смотрят» — ответ 1-й страницы его
 // коллекции, если ряда нет в parts; прочие страницы коллекций пусты.
 function newHome(answers, over) {
+  return home(Object.assign({ recs: BOTH_RECS, pages: newPages(answers) }, over));
+}
+
+// Ответы KP.list Главной newHome.
+function newPages(answers) {
   const own = NEW_ROWS.concat([{ title: MOVIES_ROW, url: MOVIES_URL }, { title: SERIES_ROW, url: SERIES_URL }]);
   const byUrl = Object.fromEntries(own.map((r) => [r.url, r.title]));
-  const pages = (url, page) => {
+  return (url, page) => {
     const title = byUrl[url];
     if (!title) return NO_RESULTS;
     const collection = url === MOVIES_URL || url === SERIES_URL;
     const a = answers && title in answers && page === 1 ? answers[title] : collection ? [] : [film(title, '2026')];
     return Array.isArray(a) ? { results: a, url, page, total_pages: 5 } : a;
   };
-  return home(Object.assign({ recs: BOTH_RECS, pages }, over));
 }
 
 // Подгрузка Главной до «больше нет»: порции по вызовам, «больше нет» — 'end'. Только синхронные ответы.
@@ -2062,6 +2069,77 @@ test('both now watching failed, noty', () => {
   assert.ok(c.noty[0].includes('Ряды новинок не построены'), c.noty[0]);
   assert.strictEqual(c.error.length, 1);
   assert.ok(c.error[0].join(' ').includes(MOVIES_ROW), JSON.stringify(c.error));
+});
+
+// --- Случайная страница ряда новинок (design.md kp-new-rows-rotation, решение 1) ---
+
+const FAMILY = 'Новые семейные фильмы';
+const SCARY = 'Новые ужасы';
+const urlOf = (title) => NEW_ROWS.find((r) => r.title === title).url;
+// Math.random по рядам новинок в порядке таблицы: у ряда title — value, у прочих 0 (страница 1).
+const pickFor = (title, value) => NEW_ROWS.map((r) => (r.title === title ? value : 0));
+// Страницы, которые запросил ряд title.
+const askedPages = (c, title) => c.list.filter((l) => l.url === urlOf(title)).map((l) => l.page);
+// Ряд новинок по заголовку в порциях drain().
+const newRow = (got, title) => got.filter(Array.isArray).flat().find((r) => r.title === title);
+
+// Главная newHome, где ряд title отвечает по страницам: byPage[n] — карточки страницы n, 'error' или
+// 'never', нет — пустые results; total — total_pages его ответов.
+function pagedHome(title, total, byPage, over) {
+  const other = newPages();
+  const pages = (url, page) => {
+    if (url !== urlOf(title)) return other(url, page);
+    const a = byPage[page] || [];
+    return Array.isArray(a) ? { results: a, url, page, total_pages: total } : a;
+  };
+  return newHome({}, Object.assign({ pages }, over));
+}
+
+test('random page used', () => {
+  const scary = [film('Страх', '2026'), film('Ужас', '2025')];
+  for (const [value, page] of [[0, 1], [0.2, 2], [0.5, 3], [0.99, 5]]) {
+    const c = pagedHome(SCARY, 5, { [page]: scary }, { random: pickFor(SCARY, value) });
+    const got = drain(c);
+    assert.ok(newRow(got, SCARY), value + ' ' + JSON.stringify(portionTitles(got)));
+    assert.deepStrictEqual(names(newRow(got, SCARY)), scary.map((x) => x.title), String(value));
+    assert.deepStrictEqual(askedPages(c, SCARY), [page], String(value));
+  }
+});
+
+test('short row repicks page', () => {
+  const family = [film('Семья', '2026')];
+  const c = pagedHome(FAMILY, 2, { 2: family }, { random: pickFor(FAMILY, 0.7) });
+  const got = drain(c);
+  assert.ok(newRow(got, FAMILY), JSON.stringify(portionTitles(got)));
+  assert.deepStrictEqual(names(newRow(got, FAMILY)), family.map((x) => x.title));
+  assert.deepStrictEqual(askedPages(c, FAMILY), [4, 2]);
+});
+
+test('repick failure warns', () => {
+  for (const broken of ['error', 'never']) {
+    const c = pagedHome(FAMILY, 2, { 2: broken }, { random: pickFor(FAMILY, 0.7) });
+    const got = [];
+    const pull = () => c.next((rows) => got.push(titlesOf(plain(rows))), () => got.push('end'));
+    pull();
+    pull();
+    if (broken === 'never') c.fireMs(5000);
+    pull();
+    pull();
+    assert.deepStrictEqual(got, [rowTitles(0, 5), rowTitles(5, 9), rowTitles(10, 13), 'end'], broken);
+    assert.deepStrictEqual(askedPages(c, FAMILY), [4, 2], broken);
+    assert.ok(warnedWith(c, 'kp-reactions-fix:', FAMILY, broken === 'error' ? 'failed' : 'timeout'), broken + ' ' + JSON.stringify(c.warn));
+  }
+});
+
+test('known total pages narrows pick', () => {
+  const family = [film('Семья', '2026')];
+  const c = pagedHome(FAMILY, 2, { 2: family }, { random: pickFor(FAMILY, 0.7).concat(pickFor(FAMILY, 0.9)) });
+  drain(c);
+  const from = c.list.length;
+  const again = { next: c.ctx.Lampa.Api.sources.KP.main({}, () => {}, () => {}) };
+  const got = drain(again);
+  assert.deepStrictEqual(names(newRow(got, FAMILY)), family.map((x) => x.title));
+  assert.deepStrictEqual(c.list.slice(from).filter((l) => l.url === urlOf(FAMILY)).map((l) => l.page), [2]);
 });
 
 // ---- Метка сезона (spec card-season-badge) ----

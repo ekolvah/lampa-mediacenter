@@ -19,7 +19,8 @@
   // Источник KP. Главную KP строит плагин (KP.main kp_source не зовётся): ряды «Сейчас смотрят
   // фильмы/сериалы», за ними рекомендации, при прокрутке — ряды новинок порциями по 5 («Топ
   // новинок», жанровые по id жанра из KP.menu), карточка на Главной не повторяется (spec
-  // kp-main-new-release-rows). Ряды «Сейчас смотрят» и их полный список по «Ещё» показывают только
+  // kp-main-new-release-rows). Ряд новинок при каждой сборке берёт случайную из первых 5 страниц
+  // своего запроса. Ряды «Сейчас смотрят» и их полный список по «Ещё» показывают только
   // новинки (обёртки KP.main и KP.list, тот же поиск TMDB-тайтла, что для трейлеров). Карточка,
   // которой раньше в ряду не было, или сериал с новым сезоном 5 дней стоят в начале ряда, пока их не
   // открыли — карточкой KP или карточкой tmdb/cub того же TMDB-тайтла (его новая карточка ищет после
@@ -100,6 +101,9 @@
   // она дописывается подгрузкой, как partNext ядра.
   var PORTION = 5;
   var MIN_FIRST = 3;
+  // Ряд новинок берёт случайную страницу из первых ROTATE_PAGES своего запроса: у «Топ новинок» их
+  // столько и есть (design.md kp-new-rows-rotation, решение 1).
+  var ROTATE_PAGES = 5;
   // Память рядов NOW_WATCHING в Lampa.Storage: { <url ряда>: { <id карточки>: { f, s, l, t } } };
   // f — мс появления (0 — не новая), s — сезон сериала или null, l — день последней сборки с ней,
   // t — TMDB-тайтл новой карточки titleKey(), если найден: по нему её снимает открытие карточки tmdb/cub.
@@ -915,11 +919,15 @@
         else loadRows(queue, shown, resolve, reject);
       }, ROWS_TIMEOUT_MS);
       specs.forEach(function (spec, i) {
-        fetchPage(spec.url, 1, wait.pending, function (json) {
-          answers[i] = json;
-        }, function () {
-          answers[i] = 'failed';
-        });
+        var failed = function () { answers[i] = 'failed'; };
+        var page = 1 + Math.floor(Math.random() * Math.min(ROTATE_PAGES, srcPages[spec.url] || ROTATE_PAGES));
+        fetchPage(spec.url, page, wait.pending, function (json) {
+          var total = json && json.total_pages;
+          if (total) srcPages[spec.url] = total;
+          if (total >= 1 && total < page) {
+            fetchPage(spec.url, total, wait.pending, function (last) { answers[i] = last; }, failed);
+          } else answers[i] = json;
+        }, failed);
       });
       wait.start();
     }

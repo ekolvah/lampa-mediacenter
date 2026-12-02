@@ -16,4 +16,5 @@ echo "== рестарт Lampa: Главная собирается заново"
 restart_lampa
 step home
 step rows
+step rotation
 echo "OK: main-rows"
