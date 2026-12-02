@@ -56,7 +56,7 @@
   проверить, что наборы `id` «Топ новинок: фильмы» не все одинаковы; `KP.full({ card, id, method })`
   первой карточки этого ряда последней сборки, собрать порцию ещё раз и проверить, что её нет в
   рядах новинок; восстановить обе памяти.
-- [ ] 5.2 Снапшот пина по `docs/snapshots-convention.md`, пин `kp-reactions-fix.js` на sha ветки,
+- [x] 5.2 Снапшот пина по `docs/snapshots-convention.md`, пин `kp-reactions-fix.js` на sha ветки,
   `bash tests/live/main-rows.sh` → OK, `bash tests/live/now-watching.sh` → OK,
   `bash tests/live/main-recs.sh` → OK; затем `screencap` Главной, прокрученной до рядов новинок
   (процесс уже перезапущен скриптом). Коммит.
