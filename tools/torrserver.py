@@ -22,6 +22,7 @@
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import re
 import subprocess
@@ -71,7 +72,13 @@ class HttpTransport:
             with urllib.request.urlopen(request, timeout=10) as response:
                 body: str = response.read().decode()
                 return body
-        except (urllib.error.URLError, TimeoutError) as exc:
+        # RemoteDisconnected (движок принял соединение и упал/перезапустился) — не URLError
+        except (
+            urllib.error.URLError,
+            TimeoutError,
+            ConnectionError,
+            http.client.HTTPException,
+        ) as exc:
             raise SettingsError(
                 f"TorrServer не отвечает на {self._url}: {exc}. Движок ленивый — он поднят "
                 "только пока идёт воспроизведение; проверь adb forward и что приложение запущено."

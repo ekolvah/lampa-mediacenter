@@ -6,7 +6,9 @@
 при загрузке. Именно на этой паре свойств репозиторий уже терял настройки дважды.
 """
 
+import socket
 import sys
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +17,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 
 from torrserver import (  # noqa: E402
+    HttpTransport,
     SettingsError,
     apply_changes,
     diff_settings,
@@ -209,3 +212,27 @@ def test_parse_doc_table_reads_bold_and_shared_values() -> None:
 def test_parse_doc_table_stops_at_table_end() -> None:
     """Строка про снапшоты содержит бэктики, но параметром не является."""
     assert "2026-08-22_torrserver-cache-size" not in parse_doc_table(_DOC_TABLE)
+
+
+def test_http_transport_wraps_dropped_connection() -> None:
+    """Перезапускаемый движок принимает соединение и рвёт его без ответа.
+
+    Так `--verify-restart` упал на живой приставке 2026-12-01 (#130): `RemoteDisconnected`
+    не `URLError`, ожидание рестарта прерывалось трейсбэком вместо повторной попытки.
+    """
+    server = socket.create_server(("127.0.0.1", 0))
+    port = server.getsockname()[1]
+
+    def drop_once() -> None:
+        conn, _ = server.accept()
+        conn.recv(65536)
+        conn.close()
+
+    thread = threading.Thread(target=drop_once, daemon=True)
+    thread.start()
+    try:
+        with pytest.raises(SettingsError):
+            HttpTransport(port).get()
+    finally:
+        thread.join(timeout=5)
+        server.close()
