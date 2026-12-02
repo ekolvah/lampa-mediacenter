@@ -31,7 +31,9 @@ const plain = (x) => JSON.parse(JSON.stringify(x));
 // Рекомендации (design.md kp-history-recommendations): history — ответ Favorite.get истории;
 // appready — window.appready; scan, recs — ключи recomends_scan и recomends_list. Storage.get отдаёт
 // один объект на ключ, как ядро; Storage.set шлёт change в Storage.listener, записи — в calls.sets.
-// seen — ключ kp_now_watching_seen (память рядов «Сейчас смотрят»), по умолчанию его нет.
+// seen — ключ kp_now_watching_seen (память рядов «Сейчас смотрят»), по умолчанию его нет; opened — ключ
+// kp_opened_cards (память открытых карточек, design.md kp-new-rows-rotation, решение 2).
+// random — числа, которые по очереди отдаёт Math.random, дальше 0 (страница 1 ряда новинок).
 // defer: find/ и search/ отвечают, когда тест зовёт колбэк из calls.late.
 // Рекомендации на Главной (design.md kp-main-recommendations): Recomends.get повторяет get$4 ядра над
 // recomends_list, Router.call пишет вызовы в calls.routes, Arrays.shuffle — копия без перестановки;
@@ -121,6 +123,7 @@ function load(over) {
   const Listener = { follow(name, fn) { calls.listeners[name] = fn; } };
   const store = { recomends_scan: plain(opts.scan), recomends_list: plain(opts.recs) };
   if (opts.seen !== undefined) store.kp_now_watching_seen = plain(opts.seen);
+  if (opts.opened !== undefined) store.kp_opened_cards = plain(opts.opened);
   if (opts.recsMovie !== undefined) store.kp_recs_movie = plain(opts.recsMovie);
   if (opts.recsTv !== undefined) store.kp_recs_tv = plain(opts.recsTv);
   const changes = [];
@@ -183,8 +186,10 @@ function load(over) {
     getElementById: (id) => calls.styles.find((el) => el.id === id) || null,
     head: { appendChild(el) { calls.styles.push(el); } },
   };
+  const randoms = (opts.random || []).slice();
   const ctx = {
     Lampa: { Api: { sources: { KP, tmdb, cub } }, Reguest, Select, Listener, Storage, Favorite, Account, Noty, Activity, Recomends, Router, Arrays, Lang, Maker },
+    Math: Object.assign(Object.create(Math), { random: () => (randoms.length ? randoms.shift() : 0) }),
     document,
     appready: opts.appready,
     $: element,
@@ -1894,16 +1899,20 @@ const portionTitles = (got) => got.map((p) => (p === 'end' ? p : titlesOf(p)));
 // карточка film(<заголовок>), 5 страниц. Заголовок ряда «Сейчас смотрят» — ответ 1-й страницы его
 // коллекции, если ряда нет в parts; прочие страницы коллекций пусты.
 function newHome(answers, over) {
+  return home(Object.assign({ recs: BOTH_RECS, pages: newPages(answers) }, over));
+}
+
+// Ответы KP.list Главной newHome.
+function newPages(answers) {
   const own = NEW_ROWS.concat([{ title: MOVIES_ROW, url: MOVIES_URL }, { title: SERIES_ROW, url: SERIES_URL }]);
   const byUrl = Object.fromEntries(own.map((r) => [r.url, r.title]));
-  const pages = (url, page) => {
+  return (url, page) => {
     const title = byUrl[url];
     if (!title) return NO_RESULTS;
     const collection = url === MOVIES_URL || url === SERIES_URL;
     const a = answers && title in answers && page === 1 ? answers[title] : collection ? [] : [film(title, '2026')];
     return Array.isArray(a) ? { results: a, url, page, total_pages: 5 } : a;
   };
-  return home(Object.assign({ recs: BOTH_RECS, pages }, over));
 }
 
 // Подгрузка Главной до «больше нет»: порции по вызовам, «больше нет» — 'end'. Только синхронные ответы.
@@ -2062,6 +2071,148 @@ test('both now watching failed, noty', () => {
   assert.ok(c.noty[0].includes('Ряды новинок не построены'), c.noty[0]);
   assert.strictEqual(c.error.length, 1);
   assert.ok(c.error[0].join(' ').includes(MOVIES_ROW), JSON.stringify(c.error));
+});
+
+// --- Случайная страница ряда новинок (design.md kp-new-rows-rotation, решение 1) ---
+
+const FAMILY = 'Новые семейные фильмы';
+const SCARY = 'Новые ужасы';
+const urlOf = (title) => NEW_ROWS.find((r) => r.title === title).url;
+// Math.random по рядам новинок в порядке таблицы: у ряда title — value, у прочих 0 (страница 1).
+const pickFor = (title, value) => NEW_ROWS.map((r) => (r.title === title ? value : 0));
+// Страницы, которые запросил ряд title.
+const askedPages = (c, title) => c.list.filter((l) => l.url === urlOf(title)).map((l) => l.page);
+// Ряд новинок по заголовку в порциях drain().
+const newRow = (got, title) => got.filter(Array.isArray).flat().find((r) => r.title === title);
+
+// Главная newHome, где ряд title отвечает по страницам: byPage[n] — карточки страницы n, 'error' или
+// 'never', нет — пустые results; total — total_pages его ответов.
+function pagedHome(title, total, byPage, over) {
+  const other = newPages();
+  const pages = (url, page) => {
+    if (url !== urlOf(title)) return other(url, page);
+    const a = byPage[page] || [];
+    return Array.isArray(a) ? { results: a, url, page, total_pages: total } : a;
+  };
+  return newHome({}, Object.assign({ pages }, over));
+}
+
+test('random page used', () => {
+  const scary = [film('Страх', '2026'), film('Ужас', '2025')];
+  for (const [value, page] of [[0, 1], [0.2, 2], [0.5, 3], [0.99, 5]]) {
+    const c = pagedHome(SCARY, 5, { [page]: scary }, { random: pickFor(SCARY, value) });
+    const got = drain(c);
+    assert.ok(newRow(got, SCARY), value + ' ' + JSON.stringify(portionTitles(got)));
+    assert.deepStrictEqual(names(newRow(got, SCARY)), names(scary), String(value));
+    assert.deepStrictEqual(askedPages(c, SCARY), [page], String(value));
+  }
+});
+
+test('short row repicks page', () => {
+  const family = [film('Семья', '2026')];
+  const c = pagedHome(FAMILY, 2, { 2: family }, { random: pickFor(FAMILY, 0.7) });
+  const got = drain(c);
+  assert.ok(newRow(got, FAMILY), JSON.stringify(portionTitles(got)));
+  assert.deepStrictEqual(names(newRow(got, FAMILY)), names(family));
+  assert.deepStrictEqual(askedPages(c, FAMILY), [4, 2]);
+});
+
+test('repick failure warns', () => {
+  for (const broken of ['error', 'never']) {
+    const c = pagedHome(FAMILY, 2, { 2: broken }, { random: pickFor(FAMILY, 0.7) });
+    const got = [];
+    const pull = () => c.next((rows) => got.push(titlesOf(plain(rows))), () => got.push('end'));
+    pull();
+    pull();
+    if (broken === 'never') c.fireMs(5000);
+    pull();
+    pull();
+    assert.deepStrictEqual(got, [rowTitles(0, 5), rowTitles(5, 9), rowTitles(10, 13), 'end'], broken);
+    assert.deepStrictEqual(askedPages(c, FAMILY), [4, 2], broken);
+    assert.ok(warnedWith(c, 'kp-reactions-fix:', FAMILY, broken === 'error' ? 'failed' : 'timeout'), broken + ' ' + JSON.stringify(c.warn));
+  }
+});
+
+test('known total pages narrows pick', () => {
+  const family = [film('Семья', '2026')];
+  const c = pagedHome(FAMILY, 2, { 2: family }, { random: pickFor(FAMILY, 0.7).concat(pickFor(FAMILY, 0.9)) });
+  drain(c);
+  const from = c.list.length;
+  const again = { next: c.ctx.Lampa.Api.sources.KP.main({}, () => {}, () => {}) };
+  const got = drain(again);
+  assert.deepStrictEqual(names(newRow(got, FAMILY)), names(family));
+  assert.deepStrictEqual(c.list.slice(from).filter((l) => l.url === urlOf(FAMILY)).map((l) => l.page), [2]);
+});
+
+// --- Без открытых карточек (design.md kp-new-rows-rotation, решения 2–3) ---
+
+const OPENED = 'kp_opened_cards';
+const kpCard = (n, imdb) => Object.assign(film('Карточка ' + n, '2026'), { id: 'KP_' + n, imdb_id: imdb || '' });
+const openKp = (c, id) => c.ctx.Lampa.Api.sources.KP.full({ card: { id, source: 'KP' }, id, method: 'movie' }, (r) => c.done.push(r), () => {});
+const openedOf = (c) => plain(c.store[OPENED]);
+
+test('opened kp card dropped from new rows', () => {
+  const [a, five, b] = [kpCard(1), kpCard(5), kpCard(2)];
+  const c = newHome();
+  openKp(c, 'KP_5');
+  assert.deepStrictEqual(openedOf(c), { KP_5: dayOf(TODAY) });
+  openKp(c, 'KP_5');
+  assert.strictEqual(setsOf(c, OPENED), 1);
+  const next = newHome({ [SCARY]: [a, five, b] }, { opened: openedOf(c) });
+  assert.deepStrictEqual(names(newRow(drain(next), SCARY)), [a.title, b.title]);
+});
+
+test('tmdb title dropped by imdb', () => {
+  for (const source of ['tmdb', 'cub']) {
+    const c = newHome({}, { movie: Object.assign({}, MOVIE, { imdb_id: 'tt1' }) });
+    openSource(c, source, { method: 'movie', id: 550 });
+    assert.deepStrictEqual(openedOf(c), { 'imdb:tt1': dayOf(TODAY) }, source);
+    const [seven, other] = [kpCard(7, 'tt1'), kpCard(8, 'tt2')];
+    const next = newHome({ [NEW_ROWS[0].title]: [seven, other] }, { opened: openedOf(c) });
+    assert.deepStrictEqual(names(newRow(drain(next), NEW_ROWS[0].title)), [other.title], source);
+  }
+});
+
+test('opened kept in now watching', () => {
+  const five = kpCard(5);
+  const c = newHome({ [MOVIES_ROW]: [five, AVATAR], [NEW_ROWS[0].title]: [five] }, { parts: [], opened: { KP_5: dayOf(TODAY) } });
+  assert.deepStrictEqual(titlesOf(c.home[0]), [MOVIES_ROW, REC_MOVIES, REC_SERIES]);
+  assert.deepStrictEqual(names(row(c, MOVIES_ROW)), [five.title, AVATAR.title]);
+  assert.deepStrictEqual(fullList(c, NEW_ROWS[0].url, 1).got[0].results.map((card) => card.id), ['KP_5']);
+});
+
+test('row of opened dropped', () => {
+  const cartoons = [kpCard(1), kpCard(2, 'tt2')];
+  const opened = { KP_1: dayOf(TODAY), 'imdb:tt2': dayOf(TODAY) };
+  const c = newHome({ 'Новые мультфильмы': cartoons }, { opened });
+  assert.deepStrictEqual(portionTitles(drain(c).slice(1)), [rowTitles(5, 8).concat(rowTitles(9, 10)), rowTitles(10, 13), 'end']);
+});
+
+test('opened memory expires', () => {
+  const [five, six] = [kpCard(5), kpCard(6)];
+  const opened = { KP_5: dayOf(TODAY) - 366, KP_6: dayOf(TODAY) - 365 };
+  const c = newHome({ [SCARY]: [five, six] }, { opened });
+  assert.deepStrictEqual(names(newRow(drain(c), SCARY)), [five.title]);
+  openKp(c, 'KP_7');
+  assert.deepStrictEqual(openedOf(c), { KP_6: dayOf(TODAY) - 365, KP_7: dayOf(TODAY) });
+});
+
+test('corrupt opened memory restarts', () => {
+  for (const opened of ['garbage', [], { KP_5: 'x' }]) {
+    const five = kpCard(5);
+    const c = newHome({ [SCARY]: [five] }, { opened });
+    assert.deepStrictEqual(names(newRow(drain(c), SCARY)), [five.title], JSON.stringify(opened));
+    assert.ok(warnedWith(c, OPENED), JSON.stringify(c.warn));
+    openKp(c, 'KP_8');
+    assert.deepStrictEqual(openedOf(c), { KP_8: dayOf(TODAY) }, JSON.stringify(opened));
+  }
+});
+
+test('opened memory save failure warns', () => {
+  const c = load({ open: false, quota: [OPENED] });
+  openKp(c, 'KP_5');
+  assert.strictEqual(c.done.length, 1);
+  assert.ok(warnedWith(c, 'kp-reactions-fix:', OPENED), JSON.stringify(c.warn));
 });
 
 // ---- Метка сезона (spec card-season-badge) ----

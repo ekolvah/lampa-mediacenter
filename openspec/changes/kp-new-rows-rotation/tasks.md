@@ -5,13 +5,13 @@
 
 ## 1. RED
 
-- [ ] 1.1 Тесты из карты ниже в `tests/js/kp-reactions-fix.test.js`. Двойник в `load()`:
+- [x] 1.1 Тесты из карты ниже в `tests/js/kp-reactions-fix.test.js`. Двойник в `load()`:
   - опция `random` — массив чисел, которые по очереди отдаёт `Math.random` контекста `vm`
     (`Math: Object.assign(Object.create(Math), { random })`); по умолчанию `0` — страница 1, чтобы
     старые тесты рядов новинок не меняли ожиданий;
   - опция `opened` — начальное значение `kp_opened_cards` в `Storage` двойника.
   Старые тесты, которые ждут `fetchPage(url, 1)` у ряда новинок, остаются зелёными на `random: 0`.
-- [ ] 1.2 `agent-process check_red tests/test_plugin_js.py::test_plugin_js`, коммит RED.
+- [x] 1.2 `agent-process check_red tests/test_plugin_js.py::test_plugin_js`, коммит RED.
 
 ## 2. Случайная страница (решение 1)
 
