@@ -15,7 +15,7 @@
 
 ## 2. Случайная страница (решение 1)
 
-- [ ] 2.1 `ROTATE_PAGES = 5`; в `loadRows` страница `1 + floor(random × N)`, N — `min(5,
+- [x] 2.1 `ROTATE_PAGES = 5`; в `loadRows` страница `1 + floor(random × N)`, N — `min(5,
   srcPages[url])`; ответ пишет `total_pages` в `srcPages[url]`; ответ с `total_pages` меньше
   выбранной и не меньше 1 — второй `fetchPage` со страницей `total_pages`, его `wait.pending()`
   берётся в колбэке первого ответа до отпускания слота, ответ первого запроса тогда в `answers[i]`

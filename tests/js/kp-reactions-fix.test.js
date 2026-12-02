@@ -2103,7 +2103,7 @@ test('random page used', () => {
     const c = pagedHome(SCARY, 5, { [page]: scary }, { random: pickFor(SCARY, value) });
     const got = drain(c);
     assert.ok(newRow(got, SCARY), value + ' ' + JSON.stringify(portionTitles(got)));
-    assert.deepStrictEqual(names(newRow(got, SCARY)), names(scary), String(value));
+    assert.deepStrictEqual(names(newRow(got, SCARY)), scary.map((x) => x.title), String(value));
     assert.deepStrictEqual(askedPages(c, SCARY), [page], String(value));
   }
 });
@@ -2113,7 +2113,7 @@ test('short row repicks page', () => {
   const c = pagedHome(FAMILY, 2, { 2: family }, { random: pickFor(FAMILY, 0.7) });
   const got = drain(c);
   assert.ok(newRow(got, FAMILY), JSON.stringify(portionTitles(got)));
-  assert.deepStrictEqual(names(newRow(got, FAMILY)), names(family));
+  assert.deepStrictEqual(names(newRow(got, FAMILY)), family.map((x) => x.title));
   assert.deepStrictEqual(askedPages(c, FAMILY), [4, 2]);
 });
 
@@ -2140,7 +2140,7 @@ test('known total pages narrows pick', () => {
   const from = c.list.length;
   const again = { next: c.ctx.Lampa.Api.sources.KP.main({}, () => {}, () => {}) };
   const got = drain(again);
-  assert.deepStrictEqual(names(newRow(got, FAMILY)), names(family));
+  assert.deepStrictEqual(names(newRow(got, FAMILY)), family.map((x) => x.title));
   assert.deepStrictEqual(c.list.slice(from).filter((l) => l.url === urlOf(FAMILY)).map((l) => l.page), [2]);
 });
 

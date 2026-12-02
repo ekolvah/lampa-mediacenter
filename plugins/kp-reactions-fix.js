@@ -100,6 +100,9 @@
   // она дописывается подгрузкой, как partNext ядра.
   var PORTION = 5;
   var MIN_FIRST = 3;
+  // Ряд новинок берёт случайную страницу из первых ROTATE_PAGES своего запроса: у «Топ новинок» их
+  // столько и есть (design.md kp-new-rows-rotation, решение 1).
+  var ROTATE_PAGES = 5;
   // Память рядов NOW_WATCHING в Lampa.Storage: { <url ряда>: { <id карточки>: { f, s, l, t } } };
   // f — мс появления (0 — не новая), s — сезон сериала или null, l — день последней сборки с ней,
   // t — TMDB-тайтл новой карточки titleKey(), если найден: по нему её снимает открытие карточки tmdb/cub.
@@ -914,12 +917,16 @@
         if (out.length) resolve(out);
         else loadRows(queue, shown, resolve, reject);
       }, ROWS_TIMEOUT_MS);
+      var failed = function (i) { return function () { answers[i] = 'failed'; }; };
       specs.forEach(function (spec, i) {
-        fetchPage(spec.url, 1, wait.pending, function (json) {
-          answers[i] = json;
-        }, function () {
-          answers[i] = 'failed';
-        });
+        var page = 1 + Math.floor(Math.random() * Math.min(ROTATE_PAGES, srcPages[spec.url] || ROTATE_PAGES));
+        fetchPage(spec.url, page, wait.pending, function (json) {
+          var total = json && json.total_pages;
+          if (total) srcPages[spec.url] = total;
+          if (total >= 1 && total < page) {
+            fetchPage(spec.url, total, wait.pending, function (last) { answers[i] = last; }, failed(i));
+          } else answers[i] = json;
+        }, failed(i));
       });
       wait.start();
     }
