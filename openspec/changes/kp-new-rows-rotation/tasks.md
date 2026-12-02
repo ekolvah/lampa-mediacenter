@@ -25,18 +25,18 @@
 
 ## 3. Память открытых карточек (решения 2–3)
 
-- [ ] 3.1 `readSeen`/`editSeen` обобщить до `readMemory(key, validEntry)`/`editMemory(key, fn)`
+- [x] 3.1 `readSeen`/`editSeen` обобщить до `readMemory(key, validEntry)`/`editMemory(key, fn)`
   (старые вызовы памяти рядов — через них, тесты `kp_now_watching_seen` зелёные без правок);
   `Storage.set` в `editMemory` — с `callerror` → `console.warn`, как в `mergeRecs`.
   `OPENED_KEY = 'kp_opened_cards'`, `OPENED_DAYS = 365`; `rememberOpened(keys)` через `editMemory`:
   день открытия, выброс записей старше 365 дней в той же записи, без записи, если ничего не
   изменилось. Проверка: та же, тесты «opened memory expires», «corrupt opened memory restarts»,
   «opened memory save failure warns».
-- [ ] 3.2 Запись — один вызов `rememberOpened` на открытие: обёртка `KP.full` —
+- [x] 3.2 Запись — один вызов `rememberOpened` на открытие: обёртка `KP.full` —
   `[params.card.id]` до `orgFull`; обёртка `full`
   `tmdb`/`cub` — `'imdb:' + answer.movie.imdb_id` в колбэке ответа. Проверка: та же, тесты «kp card
   open remembered», «tmdb open remembered by imdb».
-- [ ] 3.3 `KP.main` читает память один раз и начинает с её ключей набор `shown`; проверка в
+- [x] 3.3 `KP.main` читает память один раз и начинает с её ключей набор `shown`; проверка в
   `loadRows` — `shown[card.id] || shown['imdb:' + card.imdb_id]`, в `shown` добавляется только
   `card.id`; «Сейчас смотрят», рекомендации и «Ещё» без чистки. Проверка: та же, тесты «opened kp card dropped from new
   rows», «tmdb title dropped by imdb», «opened kept in now watching», «row of opened dropped». Коммит
