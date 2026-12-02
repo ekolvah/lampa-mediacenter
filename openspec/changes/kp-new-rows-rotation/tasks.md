@@ -50,7 +50,7 @@
 
 ## 5. Живая проверка
 
-- [ ] 5.1 Новый шаг `step rotation` в `tests/live/main-rows.sh` и `tests/live/main-rows/rotation.js`
+- [x] 5.1 Новый шаг `step rotation` в `tests/live/main-rows.sh` и `tests/live/main-rows/rotation.js`
   (отдельный вызов `cdp.py`, чтобы уложиться в его 20 с) — «Ротация на приставке»: сохранить
   `kp_opened_cards` и `kp_now_watching_seen` (`KP.full` пишет и её); 5 раз собрать первую порцию подгрузки Главной KP и
   проверить, что наборы `id` «Топ новинок: фильмы» не все одинаковы; `KP.full({ card, id, method })`
