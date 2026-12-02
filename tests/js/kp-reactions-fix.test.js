@@ -31,8 +31,7 @@ const plain = (x) => JSON.parse(JSON.stringify(x));
 // Рекомендации (design.md kp-history-recommendations): history — ответ Favorite.get истории;
 // appready — window.appready; scan, recs — ключи recomends_scan и recomends_list. Storage.get отдаёт
 // один объект на ключ, как ядро; Storage.set шлёт change в Storage.listener, записи — в calls.sets.
-// seen — ключ kp_now_watching_seen (память рядов «Сейчас смотрят»), по умолчанию его нет; opened — ключ
-// kp_opened_cards (память открытых карточек, design.md kp-new-rows-rotation, решение 2).
+// seen — ключ kp_now_watching_seen (память рядов «Сейчас смотрят»), по умолчанию его нет.
 // random — числа, которые по очереди отдаёт Math.random, дальше 0 (страница 1 ряда новинок).
 // defer: find/ и search/ отвечают, когда тест зовёт колбэк из calls.late.
 // Рекомендации на Главной (design.md kp-main-recommendations): Recomends.get повторяет get$4 ядра над
@@ -123,7 +122,6 @@ function load(over) {
   const Listener = { follow(name, fn) { calls.listeners[name] = fn; } };
   const store = { recomends_scan: plain(opts.scan), recomends_list: plain(opts.recs) };
   if (opts.seen !== undefined) store.kp_now_watching_seen = plain(opts.seen);
-  if (opts.opened !== undefined) store.kp_opened_cards = plain(opts.opened);
   if (opts.recsMovie !== undefined) store.kp_recs_movie = plain(opts.recsMovie);
   if (opts.recsTv !== undefined) store.kp_recs_tv = plain(opts.recsTv);
   const changes = [];
@@ -2142,77 +2140,6 @@ test('known total pages narrows pick', () => {
   const got = drain(again);
   assert.deepStrictEqual(names(newRow(got, FAMILY)), family.map((x) => x.title));
   assert.deepStrictEqual(c.list.slice(from).filter((l) => l.url === urlOf(FAMILY)).map((l) => l.page), [2]);
-});
-
-// --- Без открытых карточек (design.md kp-new-rows-rotation, решения 2–3) ---
-
-const OPENED = 'kp_opened_cards';
-const kpCard = (n, imdb) => Object.assign(film('Карточка ' + n, '2026'), { id: 'KP_' + n, imdb_id: imdb || '' });
-const openKp = (c, id) => c.ctx.Lampa.Api.sources.KP.full({ card: { id, source: 'KP' }, id, method: 'movie' }, (r) => c.done.push(r), () => {});
-const openedOf = (c) => plain(c.store[OPENED]);
-
-test('opened kp card dropped from new rows', () => {
-  const [a, five, b] = [kpCard(1), kpCard(5), kpCard(2)];
-  const c = newHome();
-  openKp(c, 'KP_5');
-  assert.deepStrictEqual(openedOf(c), { KP_5: dayOf(TODAY) });
-  openKp(c, 'KP_5');
-  assert.strictEqual(setsOf(c, OPENED), 1);
-  const next = newHome({ [SCARY]: [a, five, b] }, { opened: openedOf(c) });
-  assert.deepStrictEqual(names(newRow(drain(next), SCARY)), [a.title, b.title]);
-});
-
-test('tmdb title dropped by imdb', () => {
-  for (const source of ['tmdb', 'cub']) {
-    const c = newHome({}, { movie: Object.assign({}, MOVIE, { imdb_id: 'tt1' }) });
-    openSource(c, source, { method: 'movie', id: 550 });
-    assert.deepStrictEqual(openedOf(c), { 'imdb:tt1': dayOf(TODAY) }, source);
-    const [seven, other] = [kpCard(7, 'tt1'), kpCard(8, 'tt2')];
-    const next = newHome({ [NEW_ROWS[0].title]: [seven, other] }, { opened: openedOf(c) });
-    assert.deepStrictEqual(names(newRow(drain(next), NEW_ROWS[0].title)), [other.title], source);
-  }
-});
-
-test('opened kept in now watching', () => {
-  const five = kpCard(5);
-  const c = newHome({ [MOVIES_ROW]: [five, AVATAR], [NEW_ROWS[0].title]: [five] }, { parts: [], opened: { KP_5: dayOf(TODAY) } });
-  assert.deepStrictEqual(titlesOf(c.home[0]), [MOVIES_ROW, REC_MOVIES, REC_SERIES]);
-  assert.deepStrictEqual(names(row(c, MOVIES_ROW)), [five.title, AVATAR.title]);
-  assert.deepStrictEqual(fullList(c, NEW_ROWS[0].url, 1).got[0].results.map((card) => card.id), ['KP_5']);
-});
-
-test('row of opened dropped', () => {
-  const cartoons = [kpCard(1), kpCard(2, 'tt2')];
-  const opened = { KP_1: dayOf(TODAY), 'imdb:tt2': dayOf(TODAY) };
-  const c = newHome({ 'Новые мультфильмы': cartoons }, { opened });
-  assert.deepStrictEqual(portionTitles(drain(c).slice(1)), [rowTitles(5, 8).concat(rowTitles(9, 10)), rowTitles(10, 13), 'end']);
-});
-
-test('opened memory expires', () => {
-  const [five, six] = [kpCard(5), kpCard(6)];
-  const opened = { KP_5: dayOf(TODAY) - 366, KP_6: dayOf(TODAY) - 365 };
-  const c = newHome({ [SCARY]: [five, six] }, { opened });
-  assert.deepStrictEqual(names(newRow(drain(c), SCARY)), [five.title]);
-  openKp(c, 'KP_7');
-  assert.deepStrictEqual(openedOf(c), { KP_6: dayOf(TODAY) - 365, KP_7: dayOf(TODAY) });
-});
-
-test('corrupt opened memory restarts', () => {
-  for (const opened of ['garbage', [], { KP_5: 'x' }]) {
-    const five = kpCard(5);
-    const c = newHome({ [SCARY]: [five] }, { opened });
-    assert.deepStrictEqual(names(newRow(drain(c), SCARY)), [five.title], JSON.stringify(opened));
-    assert.ok(warnedWith(c, OPENED), JSON.stringify(c.warn));
-    openKp(c, 'KP_8');
-    assert.deepStrictEqual(openedOf(c), { KP_8: dayOf(TODAY) }, JSON.stringify(opened));
-  }
-});
-
-test('opened memory save failure warns', () => {
-  const c = load({ open: false, quota: [OPENED] });
-  openKp(c, 'KP_5');
-  assert.strictEqual(c.done.length, 1);
-  assert.ok(warnedWith(c, 'kp-reactions-fix:', OPENED), JSON.stringify(c.warn));
 });
 
 // ---- Метка сезона (spec card-season-badge) ----

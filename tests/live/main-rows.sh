@@ -16,7 +16,5 @@ echo "== рестарт Lampa: Главная собирается заново"
 restart_lampa
 step home
 step rows
-# Ротация — два вызова cdp.py: шесть сборок с открытием карточки в 20 с одного вызова не укладываются.
-step rotation "var PHASE = 'builds';"
-step rotation "var PHASE = 'open';"
+step rotation
 echo "OK: main-rows"

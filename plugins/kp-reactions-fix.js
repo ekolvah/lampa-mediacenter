@@ -20,8 +20,7 @@
   // фильмы/сериалы», за ними рекомендации, при прокрутке — ряды новинок порциями по 5 («Топ
   // новинок», жанровые по id жанра из KP.menu), карточка на Главной не повторяется (spec
   // kp-main-new-release-rows). Ряд новинок при каждой сборке берёт случайную из первых 5 страниц
-  // своего запроса и не показывает открытые за 365 дней карточки: KP — по id, tmdb/cub — по
-  // imdb_id ответа full; память — ключ kp_opened_cards. Ряды «Сейчас смотрят» и их полный список по «Ещё» показывают только
+  // своего запроса. Ряды «Сейчас смотрят» и их полный список по «Ещё» показывают только
   // новинки (обёртки KP.main и KP.list, тот же поиск TMDB-тайтла, что для трейлеров). Карточка,
   // которой раньше в ряду не было, или сериал с новым сезоном 5 дней стоят в начале ряда, пока их не
   // открыли — карточкой KP или карточкой tmdb/cub того же TMDB-тайтла (его новая карточка ищет после
@@ -113,10 +112,6 @@
   // Сколько дней карточка стоит в начале ряда и через сколько дней отсутствия её забывают.
   var NEW_DAYS = 5;
   var FORGET_DAYS = 30;
-  // Память открытых карточек: { <id карточки KP или 'imdb:<imdb_id>'>: день открытия }; их нет в рядах
-  // новинок OPENED_DAYS дней (design.md kp-new-rows-rotation, решение 2).
-  var OPENED_KEY = 'kp_opened_cards';
-  var OPENED_DAYS = 365;
 
   // normalizeTitle/cleanTitle — копия из kp_source.js (наружу не экспортированы):
   // регистр, виды дефиса, «ё»/«е» и пунктуация при сравнении не важны.
@@ -278,66 +273,29 @@
     return title.method + '/' + title.id;
   }
 
-  // Память key в Lampa.Storage — объект записей — копией. Не той формы (validEntry(запись) ложно) —
-  // предупреждение и пустая память, т. е. первый запуск.
-  function readMemory(key, validEntry) {
-    var memory = Lampa.Storage.get(key, '{}');
-    var ok = isObject(memory) && Object.keys(memory).every(function (k) { return validEntry(memory[k]); });
-    if (ok) return JSON.parse(JSON.stringify(memory));
-    console.warn('kp-reactions-fix: ' + key + ' corrupt, starting over', String(JSON.stringify(memory)).slice(0, 200));
+  // Память рядов (SEEN_KEY) копией. Не той формы — предупреждение и пустая память, т. е. первый
+  // запуск.
+  function readSeen() {
+    var seen = Lampa.Storage.get(SEEN_KEY, '{}');
+    var ok = isObject(seen) && Object.keys(seen).every(function (url) {
+      var row = seen[url];
+      return isObject(row) && Object.keys(row).every(function (id) { return isObject(row[id]); });
+    });
+    if (ok) return JSON.parse(JSON.stringify(seen));
+    console.warn('kp-reactions-fix: ' + SEEN_KEY + ' corrupt, starting over', String(JSON.stringify(seen)).slice(0, 200));
     return {};
   }
 
-  // Правка памяти key: fn(копия) меняет копию и возвращает true, если что-то изменила.
-  function editMemory(key, validEntry, fn) {
-    var memory = readMemory(key, validEntry);
-    if (!fn(memory)) return;
-    Lampa.Storage.set(key, memory, false, function (e) {
-      console.warn('kp-reactions-fix: ' + key + ' not saved', e && e.name);
-    });
-  }
-
-  // Запись памяти рядов (SEEN_KEY) — ряд: { <id карточки>: объект }.
-  function seenRow(row) {
-    return isObject(row) && Object.keys(row).every(function (id) { return isObject(row[id]); });
-  }
-
-  // Запись памяти открытых карточек (OPENED_KEY) — день открытия.
-  function openedDay(day) {
-    return typeof day === 'number' && isFinite(day);
-  }
-
-  // Номер дня времени ms (по умолчанию — сейчас): день памяти рядов и памяти открытых карточек.
-  function dayOf(ms) {
-    return Math.floor((ms == null ? new Date().getTime() : ms) / DAY_MS);
-  }
-
-  function imdbKey(imdbId) {
-    return 'imdb:' + imdbId;
-  }
-
-  // Открытые карточки без забытых: { <ключ>: день }.
-  function dropForgotten(opened, day) {
-    for (var k in opened) if (day - opened[k] > OPENED_DAYS) delete opened[k];
-    return opened;
-  }
-
-  // Карточка открыта сегодня (spec kp-main-new-release-rows, «Без открытых карточек»). key — id
-  // карточки KP или imdbKey(). Забытые записи выбрасываются, только если запись и так идёт.
-  function rememberOpened(key) {
-    var day = dayOf();
-    editMemory(OPENED_KEY, openedDay, function (opened) {
-      if (opened[key] === day) return false;
-      dropForgotten(opened, day);
-      opened[key] = day;
-      return true;
-    });
+  // Правка памяти рядов: fn(seen) меняет копию и возвращает true, если что-то изменила.
+  function editSeen(fn) {
+    var seen = readSeen();
+    if (fn(seen)) Lampa.Storage.set(SEEN_KEY, seen);
   }
 
   // Открытая карточка больше не новая в рядах NOW_WATCHING — со следующей сборки Главной. key — id
   // карточки ряда (KP_<n>, его же отдаёт KP.full) или titleKey() её TMDB-тайтла (карточки tmdb/cub).
   function markOpened(key) {
-    editMemory(SEEN_KEY, seenRow, function (seen) {
+    editSeen(function (seen) {
       var changed = false;
       for (var url in seen) {
         for (var id in seen[url]) {
@@ -587,7 +545,6 @@
         return orgFull.call(source, params, function (answer) {
           result = answer;
           ready();
-          if (answer && answer.movie && answer.movie.imdb_id) rememberOpened(imdbKey(answer.movie.imdb_id));
         }, onerror);
       };
     });
@@ -612,10 +569,7 @@
           else trailers(result, null, result.videos, null, function () { oncomplite(result); });
         });
       }, onerror);
-      if (params && params.card) {
-        rememberOpened(params.card.id);
-        markOpened(params.card.id);
-      }
+      if (params && params.card) markOpened(params.card.id);
       return answer;
     };
 
@@ -797,7 +751,7 @@
     function orderByNovelty(batch, rowMemory, now) {
       if (!rowMemory && batch.gaps) return { results: batch.results, memory: undefined, fresh: [] };
       var nowMs = now.getTime();
-      var today = dayOf(nowMs);
+      var today = Math.floor(nowMs / DAY_MS);
       var memory = {};
       for (var id in rowMemory) {
         var old = rowMemory[id];
@@ -832,7 +786,7 @@
     function filterRows(pending) {
       var now = new Date();
       var rule = noveltyRule(now);
-      var seen = readMemory(SEEN_KEY, seenRow);
+      var seen = readSeen();
       var changed = false;
       var fresh = [];
       var rows = NOW_WATCHING.map(function (spec) {
@@ -875,7 +829,7 @@
           fresh.forEach(function (item) {
             resolveTitle(item.card, function (title) {
               if (!title) return;
-              editMemory(SEEN_KEY, seenRow, function (mem) {
+              editSeen(function (mem) {
                 var entry = mem[item.url] && mem[item.url][item.card.id];
                 if (!entry) return false;
                 entry.t = titleKey(title);
@@ -955,7 +909,7 @@
           if (typeof json === 'string') return console.warn('kp-reactions-fix: new release row not loaded', spec.title, json);
           json.title = spec.title;
           json.results = (json.results || []).filter(function (card) {
-            if (shown[card.id] || (card.imdb_id && shown[imdbKey(card.imdb_id)])) return false;
+            if (shown[card.id]) return false;
             shown[card.id] = true;
             return true;
           });
@@ -1087,8 +1041,7 @@
       // Главную строит плагин, KP.main kp_source не зовётся (spec kp-main-new-release-rows). Набор id
       // показанных карточек — на одно открытие Главной.
       KP.main = function (params, oncomplite, onerror) {
-        // Открытые карточки — только в рядах новинок (loadRows), mainPortion их не проверяет.
-        var shown = dropForgotten(readMemory(OPENED_KEY, openedDay), dayOf());
+        var shown = {};
         var queue = [];
         var next = function (resolve, reject) { loadRows(queue, shown, resolve, reject); };
         mainPortion(shown, function (out, rows) {
