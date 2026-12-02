@@ -63,13 +63,13 @@
 
 ## 6. Verify
 
-- [ ] 6.1 `/simplify`, коммит его правок.
-- [ ] 6.2 `openspec validate --strict --all`.
-- [ ] 6.3 `pre-commit run --hook-stage manual --all-files --show-diff-on-failure`.
+- [x] 6.1 `/simplify`, коммит его правок.
+- [x] 6.2 `openspec validate --strict --all`.
+- [x] 6.3 `pre-commit run --hook-stage manual --all-files --show-diff-on-failure`.
 
 ## 7. Deliver
 
-- [ ] 7.1 `agent-process archive_change kp-new-rows-rotation`, затем
+- [x] 7.1 `agent-process archive_change kp-new-rows-rotation`, затем
   `gh pr create --title "feat: kp-new-rows-rotation" --body-file <отчёт>` (issue простой ссылкой),
   `gh pr merge <PR> --auto --squash`, `agent-process wait_for_pr <PR>`.
 - [ ] 7.2 После merge — Migration Plan из design.md, затем `bash tests/live/main-rows.sh` → OK.
