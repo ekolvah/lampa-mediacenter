@@ -44,7 +44,7 @@
 
 ## 4. Доки
 
-- [ ] 4.1 Шапка `plugins/kp-reactions-fix.js` (абзац «Источник KP»: случайная страница, память
+- [x] 4.1 Шапка `plugins/kp-reactions-fix.js` (абзац «Источник KP»: случайная страница, память
   `kp_opened_cards`), строка `kp-reactions-fix.js` в таблице плагинов `docs/lampa-config-review.md` —
   текущее состояние, старое удалить. Коммит.
 
