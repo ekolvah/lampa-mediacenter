@@ -302,21 +302,18 @@
     return isObject(row) && Object.keys(row).every(function (id) { return isObject(row[id]); });
   }
 
-  function readSeen() {
-    return readMemory(SEEN_KEY, seenRow);
-  }
-
-  function editSeen(fn) {
-    editMemory(SEEN_KEY, seenRow, fn);
-  }
-
   // Запись памяти открытых карточек (OPENED_KEY) — день открытия.
   function openedDay(day) {
     return typeof day === 'number' && isFinite(day);
   }
 
-  function today() {
-    return Math.floor(new Date().getTime() / DAY_MS);
+  // Номер дня времени ms (по умолчанию — сейчас): день памяти рядов и памяти открытых карточек.
+  function dayOf(ms) {
+    return Math.floor((ms == null ? new Date().getTime() : ms) / DAY_MS);
+  }
+
+  function imdbKey(imdbId) {
+    return 'imdb:' + imdbId;
   }
 
   // Открытые карточки без забытых: { <ключ>: день }.
@@ -325,22 +322,22 @@
     return opened;
   }
 
-  // Карточки открыты сегодня (spec kp-main-new-release-rows, «Без открытых карточек»). keys — id
-  // карточки KP или 'imdb:<imdb_id>'. Забытые записи выбрасываются, только если запись и так идёт.
-  function rememberOpened(keys) {
-    var day = today();
+  // Карточка открыта сегодня (spec kp-main-new-release-rows, «Без открытых карточек»). key — id
+  // карточки KP или imdbKey(). Забытые записи выбрасываются, только если запись и так идёт.
+  function rememberOpened(key) {
+    var day = dayOf();
     editMemory(OPENED_KEY, openedDay, function (opened) {
-      var fresh = keys.filter(function (key) { return opened[key] !== day; });
+      if (opened[key] === day) return false;
       dropForgotten(opened, day);
-      fresh.forEach(function (key) { opened[key] = day; });
-      return fresh.length > 0;
+      opened[key] = day;
+      return true;
     });
   }
 
   // Открытая карточка больше не новая в рядах NOW_WATCHING — со следующей сборки Главной. key — id
   // карточки ряда (KP_<n>, его же отдаёт KP.full) или titleKey() её TMDB-тайтла (карточки tmdb/cub).
   function markOpened(key) {
-    editSeen(function (seen) {
+    editMemory(SEEN_KEY, seenRow, function (seen) {
       var changed = false;
       for (var url in seen) {
         for (var id in seen[url]) {
@@ -589,8 +586,8 @@
         });
         return orgFull.call(source, params, function (answer) {
           result = answer;
-          if (answer && answer.movie && answer.movie.imdb_id) rememberOpened(['imdb:' + answer.movie.imdb_id]);
           ready();
+          if (answer && answer.movie && answer.movie.imdb_id) rememberOpened(imdbKey(answer.movie.imdb_id));
         }, onerror);
       };
     });
@@ -606,7 +603,6 @@
     var orgFull = KP.full;
 
     KP.full = function (params, oncomplite, onerror) {
-      if (params && params.card) rememberOpened([params.card.id]);
       var answer = orgFull.call(KP, params, function (result) {
         var movie = result && result.movie;
         if (!movie) return oncomplite(result);
@@ -616,7 +612,10 @@
           else trailers(result, null, result.videos, null, function () { oncomplite(result); });
         });
       }, onerror);
-      if (params && params.card) markOpened(params.card.id);
+      if (params && params.card) {
+        rememberOpened(params.card.id);
+        markOpened(params.card.id);
+      }
       return answer;
     };
 
@@ -798,7 +797,7 @@
     function orderByNovelty(batch, rowMemory, now) {
       if (!rowMemory && batch.gaps) return { results: batch.results, memory: undefined, fresh: [] };
       var nowMs = now.getTime();
-      var today = Math.floor(nowMs / DAY_MS);
+      var today = dayOf(nowMs);
       var memory = {};
       for (var id in rowMemory) {
         var old = rowMemory[id];
@@ -833,7 +832,7 @@
     function filterRows(pending) {
       var now = new Date();
       var rule = noveltyRule(now);
-      var seen = readSeen();
+      var seen = readMemory(SEEN_KEY, seenRow);
       var changed = false;
       var fresh = [];
       var rows = NOW_WATCHING.map(function (spec) {
@@ -876,7 +875,7 @@
           fresh.forEach(function (item) {
             resolveTitle(item.card, function (title) {
               if (!title) return;
-              editSeen(function (mem) {
+              editMemory(SEEN_KEY, seenRow, function (mem) {
                 var entry = mem[item.url] && mem[item.url][item.card.id];
                 if (!entry) return false;
                 entry.t = titleKey(title);
@@ -956,7 +955,7 @@
           if (typeof json === 'string') return console.warn('kp-reactions-fix: new release row not loaded', spec.title, json);
           json.title = spec.title;
           json.results = (json.results || []).filter(function (card) {
-            if (shown[card.id] || (card.imdb_id && shown['imdb:' + card.imdb_id])) return false;
+            if (shown[card.id] || (card.imdb_id && shown[imdbKey(card.imdb_id)])) return false;
             shown[card.id] = true;
             return true;
           });
@@ -965,16 +964,16 @@
         if (out.length) resolve(out);
         else loadRows(queue, shown, resolve, reject);
       }, ROWS_TIMEOUT_MS);
-      var failed = function (i) { return function () { answers[i] = 'failed'; }; };
       specs.forEach(function (spec, i) {
+        var failed = function () { answers[i] = 'failed'; };
         var page = 1 + Math.floor(Math.random() * Math.min(ROTATE_PAGES, srcPages[spec.url] || ROTATE_PAGES));
         fetchPage(spec.url, page, wait.pending, function (json) {
           var total = json && json.total_pages;
           if (total) srcPages[spec.url] = total;
           if (total >= 1 && total < page) {
-            fetchPage(spec.url, total, wait.pending, function (last) { answers[i] = last; }, failed(i));
+            fetchPage(spec.url, total, wait.pending, function (last) { answers[i] = last; }, failed);
           } else answers[i] = json;
-        }, failed(i));
+        }, failed);
       });
       wait.start();
     }
@@ -1089,7 +1088,7 @@
       // показанных карточек — на одно открытие Главной.
       KP.main = function (params, oncomplite, onerror) {
         // Открытые карточки — только в рядах новинок (loadRows), mainPortion их не проверяет.
-        var shown = dropForgotten(readMemory(OPENED_KEY, openedDay), today());
+        var shown = dropForgotten(readMemory(OPENED_KEY, openedDay), dayOf());
         var queue = [];
         var next = function (resolve, reject) { loadRows(queue, shown, resolve, reject); };
         mainPortion(shown, function (out, rows) {
