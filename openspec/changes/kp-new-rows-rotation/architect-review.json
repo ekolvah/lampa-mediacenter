@@ -1,0 +1,41 @@
+{
+  "verdict": "approve",
+  "round": 2,
+  "reviewer": "architect-reviewer",
+  "reasoning": "All four round-1 findings are fixed in the artifacts: the unused KP imdb key is gone, the second-request failure has a scenario, a test and an explicit rule for answers[i], both platform facts were observed on the device, and the rotation check is its own step that restores both memories. Nothing new is open.",
+  "classes": {
+    "simpler": {
+      "evidence": "Round 1: the unused `imdb:` key on KP opens. Now a KP open records only `params.card.id`: requirement 'Без открытых карточек', design.md decision 2 (which gives the reason: only new-release rows are cleaned, they hold KP cards, and the id identifies them) and task 3.2 (`[params.card.id]`). The rest stands as in round 1. Each rejected alternative in decisions 1 and 2 has its reason. Seeding `shown` (decision 3) avoids a second filter branch. Generalising readSeen/editSeen (plugins/kp-reactions-fix.js:274-289) is justified by the second caller.",
+      "result": "ok"
+    },
+    "map": {
+      "evidence": "Each of the 16 delta scenarios maps to a named test in tasks.md '## Scenario → test map'. The new 'Повторный запрос не прошёл' maps to 'repick failure warns', which task 2.1's check runs. 'Ротация на приставке' maps to `tests/live/main-rows.sh` step `rotation`. Task 5.1 makes that step a separate cdp.py call that saves and restores both `kp_opened_cards` and `kp_now_watching_seen`, because `KP.full` also runs markOpened (plugins/kp-reactions-fix.js:582). proposal.md Impact lists `rotation.js` and the main-rows.sh change. Residual risk: six Home builds, each capped at 5 s + 5 s, may still exceed cdp.py's 20 s WebSocket timeout (tools/cdp.py:47) in the worst case. If they do, cdp.py exits 1 and `set -e` fails main-rows.sh at task 5.2, before merge, so the failure is loud and local.",
+      "result": "ok"
+    },
+    "red": {
+      "evidence": "Group 1: 1.1 writes the mapped tests, now including 'repick failure warns', with the `random` and `opened` load() options. `random: 0` keeps the existing page-1 expectations. 1.2 runs `agent-process check_red tests/test_plugin_js.py::test_plugin_js` and commits RED before implementation. The Storage double already supports `callerror` (tests/js/kp-reactions-fix.test.js:130).",
+      "result": "ok"
+    },
+    "platform": {
+      "evidence": "proposal.md Why now records cdp.py observations from the device. `full` answers carry a top-level `movie.imdb_id`: tmdb 1399 tv → tt0944947, tmdb 550 movie → tt0137523, cub 1399 tv → tt0944947. KP.list 'Топ новинок: фильмы' page 7 → `total_pages` 5 with empty `results`, and page 3 → `total_pages` 5 with 20 cards. Observed earlier: `total_pages` = 5 for the 'Топ новинок' rows, `imdb_id` on KP.list row cards (18 of 20), and core history written only on torrent start. Existing code already uses `Lampa.Storage.set(..., callerror)` (plugins/kp-reactions-fix.js:989) and the waiter pending-inside-callback pattern (:614-640, :664). Overriding `Math` in a vm context was checked with node: `floor(random*5)+1` with random 0.5 gave 3.",
+      "result": "ok"
+    },
+    "replaced": {
+      "evidence": "No project-declared input is replaced by one the caller supplies, and no guard is dropped. Page 1 becomes a random page. The page-1 path keeps its tests under `random: 0`, and the random path gets 'random page used', 'short row repicks page', 'repick failure warns' and 'known total pages narrows pick'. The `rows` live step still asserts year, table order, no repeats and «Ещё» page 2.",
+      "result": "ok"
+    },
+    "catcher": {
+      "evidence": "Round 1: the 'ряд снят, console.warn' path for a failed second request could not be traced. Design.md decision 1 and task 2.1 now say that a first answer followed by a second request is not written to `answers[i]`. So a failure or timeout of the second request leaves 'failed' or 'timeout' there, and loadRows' existing branch (plugins/kp-reactions-fix.js:903) drops the row and warns. 'repick failure warns' asserts this for the 'Повторный запрос не прошёл' scenario.",
+      "result": "ok"
+    },
+    "length": {
+      "evidence": "Requirement 'Случайная страница' has about 77 words. The page-pick sentences are asserted by 'random page used', 'short row repicks page' and 'known total pages narrows pick'. The sentence on the second request's wait and failure (about 22 words) is now asserted by 'repick failure warns'. Requirement 'Без открытых карточек' has about 110 words, all asserted by its 7 scenarios (the unasserted KP imdb clause was removed). The edited sentence of 'Ряды новинок вместо рядов kp_source' (36 words) is asserted by the existing tests and the new page tests. 'Ряды новинок на приставке' (15 words) is asserted by the `rows` and `rotation` live steps.",
+      "result": "ok"
+    },
+    "bespoke": {
+      "evidence": "design.md '## Standard approach' cites two precedents: core Lampa (history written only on torrent start, as observed; the recommendation row shuffled with `Lampa.Arrays.shuffle`) and the repository's own `kp_now_watching_seen` memory written from the same full wrappers. Its 'none found' for a ready-made plugin is convincing, because the KP Home is built by this plugin and a third-party plugin cannot hook into it. The plan adds no new script or check: `rotation.js` is a step in the existing live harness (tests/live/lib.sh `step`).",
+      "result": "ok"
+    }
+  },
+  "scenario_coverage": []
+}
