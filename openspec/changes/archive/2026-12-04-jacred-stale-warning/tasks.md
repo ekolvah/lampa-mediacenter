@@ -33,18 +33,18 @@
 ## 4. Verify
 
 - [x] 4.1 `/simplify`, коммит его правок.
-- [ ] 4.2 `openspec validate --strict --all` и
+- [x] 4.2 `openspec validate --strict --all` и
   `pre-commit run --hook-stage manual --all-files --show-diff-on-failure`.
-- [ ] 4.3 Живая проверка срабатывания: `tests/live/kp-trailers/open-card.js` в конце очищает
+- [x] 4.3 Живая проверка срабатывания: `tests/live/kp-trailers/open-card.js` в конце очищает
   `performance.clearResourceTimings()` (до нажатия «Торренты»; картинки Lampa забивают буфер),
   `tests/live/kp-trailers/torrents-open.js` падает, если за 5 с после нажатия в
   `performance.getEntriesByType('resource')` не появился запрос `127.0.0.1:9117/lastupdatedb`.
-- [ ] 4.4 Выкатка по design.md, Migration Plan, на sha ветки: снапшот, смена sha плагина,
+- [x] 4.4 Выкатка по design.md, Migration Plan, на sha ветки: снапшот, смена sha плагина,
   перезапуск Lampa, `bash tests/live/kp-trailers.sh` зелёный, консоль без `JacRed freshness unknown`.
 
 ## 5. Deliver
 
-- [ ] 5.1 `agent-process archive_change jacred-stale-warning`, `gh pr create --title "feat:
+- [x] 5.1 `agent-process archive_change jacred-stale-warning`, `gh pr create --title "feat:
   jacred-stale-warning" --body-file <report>`, `gh pr merge <PR> --auto --squash`,
   `agent-process wait_for_pr <PR>`.
 
