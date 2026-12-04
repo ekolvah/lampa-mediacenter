@@ -20,7 +20,7 @@
 
 ## 2. Плагин
 
-- [ ] 2.1 `checkJacred()` и подписка на `activity` в `startPlugin()` (решения 1–4), абзац «База
+- [x] 2.1 `checkJacred()` и подписка на `activity` в `startPlugin()` (решения 1–4), абзац «База
   торрентов» в шапке плагина. Проверка: `node --test tests/js/kp-reactions-fix.test.js` зелёный.
   Коммит.
 

@@ -53,12 +53,21 @@
   // целиком, серая «S ?» — сведений TMDB нет (spec card-season-badge). Тайтл KP — тем же поиском, что
   // для трейлеров; поиск и tv/<id> — не больше раза на карточку (источник + id) за сессию, сбой тоже.
   // Нет хука ядра — Noty и console.error.
+  //
+  // База торрентов. Раздачи ищет JacRed на приставке, а его база пополняется только синхронизацией
+  // (docs/jacred-on-ugoos.md); когда она встаёт, поиск молча отвечает старой базой. При каждом
+  // открытии экрана «Торренты» плагин спрашивает у JacRed /lastupdatedb и, если база не менялась
+  // больше 2 суток, показывает Noty (spec jacred-freshness). JacRed не ответил или ответ не разобран —
+  // Noty и console.error.
 
   // ---- Общее: константы, сравнение названий, источники движка, помощники TMDB ----
 
   var DAY = 60 * 24; // life кэша движка — в минутах
   var WEEK = DAY * 7;
   var TRAILER_SERVICE = 'http://127.0.0.1:9118/trailer';
+  // Время последнего изменения базы JacRed, dd.MM.yyyy HH:mm в UTC (design.md jacred-stale-warning).
+  var JACRED_UPDATED = 'http://127.0.0.1:9117/lastupdatedb';
+  var JACRED_TIMEOUT_MS = 5000;
   // Больше срока поиска в сервисе (8 с): при зависшем YouTube успевает прийти его 502.
   var TRAILER_TIMEOUT_MS = 10000;
   // Сколько Главная или страница полного списка ждёт новинок: дольше экран пуст.
@@ -112,6 +121,8 @@
   // Сколько дней карточка стоит в начале ряда и через сколько дней отсутствия её забывают.
   var NEW_DAYS = 5;
   var FORGET_DAYS = 30;
+  // База JacRed старше стольких суток — устарела: исправная синхронизируется раз в сутки.
+  var STALE_DAYS = 2;
 
   // normalizeTitle/cleanTitle — копия из kp_source.js (наружу не экспортированы):
   // регистр, виды дефиса, «ё»/«е» и пунктуация при сравнении не важны.
@@ -1406,9 +1417,36 @@
     }
   }
 
+  // Свежесть базы JacRed: на каждое открытие «Торрентов» (activity init, не start — тот приходит
+  // и при возврате из плеера).
+  function checkJacred() {
+    function unknown(reason) {
+      console.error('kp-reactions-fix: JacRed freshness unknown', reason);
+      Lampa.Noty.show('Свежесть базы торрентов не проверена: ' + reason);
+    }
+
+    var request = new Lampa.Reguest();
+    request.timeout(JACRED_TIMEOUT_MS);
+    request.silent(JACRED_UPDATED, function (answer) {
+      var updated = answer && answer.lastupdatedb;
+      var m = /^(\d\d)\.(\d\d)\.(\d{4}) (\d\d):(\d\d)$/.exec(updated);
+      if (!m) return unknown('bad answer: ' + updated);
+      var age = new Date().getTime() - Date.UTC(+m[3], m[2] - 1, +m[1], +m[4], +m[5]);
+      if (age <= STALE_DAYS * DAY_MS) return;
+      var days = Math.floor(age / DAY_MS);
+      console.warn('kp-reactions-fix: JacRed DB stale', updated);
+      Lampa.Noty.show('База торрентов не обновлялась ' + days + ' дн. (с ' + updated + ' UTC): новых раздач в поиске нет');
+    }, function (xhr) {
+      unknown(['HTTP ' + xhr.status, xhr.statusText].filter(Boolean).join(' '));
+    });
+  }
+
   function startPlugin() {
     disableDmca();
     disableKinopoisk();
+    Lampa.Listener.follow('activity', function (e) {
+      if (e.type === 'init' && e.component === 'torrents') checkJacred();
+    });
     patchFavorites();
     cub = Lampa.Api.sources.cub;
     tmdb = Lampa.Api.sources.tmdb;
