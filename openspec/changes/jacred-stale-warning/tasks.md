@@ -5,7 +5,7 @@
 
 ## 1. RED
 
-- [ ] 1.1 `tests/js/kp-reactions-fix.test.js`: двойник `Lampa.Reguest.silent` отвечает на URL
+- [x] 1.1 `tests/js/kp-reactions-fix.test.js`: двойник `Lampa.Reguest.silent` отвечает на URL
   `http://127.0.0.1:9117/` опцией `jacred` (объект ответа или `{ status, statusText }` — ошибка),
   запросы — в `calls.jacred` с таймаутом. По умолчанию — свежая база (`TODAY` минус час). Помощник
   `openTorrents(c)` шлёт `activity` `init` компонента `torrents`. Строка ответа собирается из
@@ -16,7 +16,7 @@
   только округление вниз; 3 дня 5 ч — «3 дн.» и время с датой),
   `jacred checked once per torrents open` (`init:torrents` дважды, `start:torrents`, `init:main` —
   два запроса), `jacred failed or bad answer: noty and error` (status 0; `{}`; `{lastupdatedb: 'x'}`).
-- [ ] 1.2 `agent-process check_red tests/test_plugin_js.py::test_plugin_js`, коммит RED.
+- [x] 1.2 `agent-process check_red tests/test_plugin_js.py::test_plugin_js`, коммит RED.
 
 ## 2. Плагин
 
