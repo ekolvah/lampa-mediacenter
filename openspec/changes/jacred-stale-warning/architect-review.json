@@ -1,0 +1,41 @@
+{
+  "verdict": "approve",
+  "round": 2,
+  "reviewer": "architect-reviewer",
+  "reasoning": "All four round-1 findings are fixed. The fresh-DB test now proves the request was made. The test values pin the 48-hour threshold and rounding down, independent of the runner's time zone. The device step fails when the check never fires. The 5 s timeout rests on a measured latency.",
+  "classes": {
+    "simpler": {
+      "evidence": "Unchanged from round 1. design.md Decision 1 rejects the lastsync.txt cursor and a signal from the sync side. Non-Goals rejects a separate plugin. Decision 2 rejects a check at startup only and the `start` event. The design adds one request on localhost per open of «Торренты». It reuses Lampa.Reguest, Lampa.Noty and DAY_MS (plugins/kp-reactions-fix.js:111) and follows the pattern of disableDmca/disableKinopoisk (:1377-1407). The live assertion extends existing steps and adds no script.",
+      "result": "ok"
+    },
+    "map": {
+      "evidence": "The spec delta has 4 scenarios, and the tasks.md 'Scenario → test map' maps each one to a node test named in 1.1: fresh → 'fresh jacred db: no notice', stale → 'stale jacred db: notice with days and time', per open → 'jacred checked once per torrents open', failure → 'jacred failed or bad answer: noty and error'.",
+      "result": "ok"
+    },
+    "red": {
+      "evidence": "Every 1.1 test now fails before the change. 'fresh jacred db: no notice' asserts exactly one calls.jacred request to http://127.0.0.1:9117/lastupdatedb with timeout 5000, and there is none before the change. The stale test expects a notice and console.warn. The per-open test expects two requests. The failure test expects Noty and console.error. 1.2 runs check_red on tests/test_plugin_js.py::test_plugin_js, which runs node --test over tests/js/*.test.js, and commits RED before 2.1.",
+      "result": "ok"
+    },
+    "platform": {
+      "evidence": "Each behaviour the design rests on has an observation recorded in design.md Context:\n- the meaning of /lastupdatedb: HealthController and FileDB at commit 2a79eab;\n- UTC: a `Date:` header beside the response body;\n- CORS and the status-0 error path: cdp.py;\n- the activity events init/start/destroy for `torrents`: cdp.py. tests/live/kp-trailers/torrents-open.js shows that the real button opens component `torrents`.\nDecision 4 now gives the 5 s timeout the measured latency: curl time_total of 0.42, 0.34 and 0.38 s, HTTP 200, on 2026-12-04. It also records the full masterDb sort per call, giving roughly a 12x margin.",
+      "result": "ok"
+    },
+    "replaced": {
+      "evidence": "The change adds a read-only request and two notices. It replaces no project-declared input and drops no guard. Search, the parser and the JacRed service stay as they are (proposal.md Impact).",
+      "result": "ok"
+    },
+    "catcher": {
+      "evidence": "Each catcher traces to a step that runs:\n- Unit tests run in the pre-commit manual stage (4.2, pre-push, and agent-process / quality on every PR head).\n- A request error and a format change are caught at runtime by Noty plus console.error (Decision 4).\n- A check that never fires, such as an event renamed or reshaped by a future core or a subscription that is not registered, is now caught by the live step. 4.3 makes open-card.js end with performance.clearResourceTimings(). In tests/live/kp-trailers.sh the steps run in order: step open-card (:81), the ui.py press (:82), then step torrents-open (:83), which fails unless a resource entry for 127.0.0.1:9117/lastupdatedb appears within 5 s. That step runs at 4.4 on the branch sha and again after the merge (Migration Plan).\nThe other places that use open-card are unaffected, because clearing the timings only drops entries. If images fill the buffer before the press, the step goes red instead of passing silently.",
+      "result": "ok"
+    },
+    "length": {
+      "evidence": "The requirement (specs/jacred-freshness/spec.md:4-8) has about 60 words, and the 1.1 values now assert them:\n- the request per open with the /lastupdatedb path (fresh test, per-open test);\n- 'больше 48 часов' from both sides: 47 h gives no notice, 49 h gives «2 дн.»;\n- 'полных суток': 2 d 20 h gives «2 дн.», which only rounding down gives;\n- the days and the time: 3 d 5 h gives «3 дн.» with the date and time;\n- the failure notice with console.error: status 0, `{}`, and `{lastupdatedb: 'x'}`.\nAnswer strings are built from getUTC* fields, so the boundary values do not depend on the runner's time zone. 'UTC' as a parse rule is the one word a UTC CI runner cannot tell apart from local time. On the device it is worth at most the zone offset against a 48-hour threshold, which is acceptable.",
+      "result": "ok"
+    },
+    "bespoke": {
+      "evidence": "design.md '## Standard approach' cites JacRed's own documented endpoint (docs/api-reference/health.mdx at the pinned commit). It records a dated `gh search code \"lastupdatedb\" --language javascript` that found no Lampa plugin. The design follows that endpoint and does not read the sync cursor. The plan adds no new script or check: the code is a function in the existing plugin, the tests go in the existing node suite, and the live assertion edits the existing open-card.js and torrents-open.js steps of kp-trailers.sh (listed in proposal.md Impact).",
+      "result": "ok"
+    }
+  },
+  "scenario_coverage": []
+}
