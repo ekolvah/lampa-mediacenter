@@ -19,12 +19,12 @@
 
 ## 3. Живая проверка
 
-- [ ] 3.1 `bash tests/live/kp-trailers.sh` → `OK: kp-trailers`. Упал на «1+1» (design.md,
+- [x] 3.1 `bash tests/live/kp-trailers.sh` → `OK: kp-trailers`. Упал на «1+1» (design.md,
   Non-Goals) — причину искать до правок (§V).
 
 ## 4. Verify
 
-- [ ] 4.1 `/simplify`, коммит его правок.
+- [x] 4.1 `/simplify`, коммит его правок.
 - [ ] 4.2 `openspec validate --strict --all`.
 - [ ] 4.3 `pre-commit run --hook-stage manual --all-files --show-diff-on-failure`.
 
