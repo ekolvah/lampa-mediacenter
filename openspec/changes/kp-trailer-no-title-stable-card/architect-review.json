@@ -1,0 +1,41 @@
+{
+  "verdict": "approve",
+  "round": 2,
+  "reviewer": "architect-reviewer",
+  "reasoning": "The round 1 map finding is closed: every delta scenario now has a test entry; the design is unchanged and minimal.",
+  "classes": {
+    "simpler": {
+      "evidence": "Simplest design is design.md Alternative A, the one-card swap to KP_1093784 (already in the working tree, proven by Context observation 4). It is rejected because a TMDB addition means another red run and a whole PR, which is this change's own trigger; the list costs ~4 lines and one extra `full` only for cards that already have a title. Alternative B (runtime discovery on the KP home page) is rejected by observation 2 (+49 s, only new releases qualify). Goal 1 outranks the few extra lines, so the list is not speculative under §VII.",
+      "result": "ok"
+    },
+    "map": {
+      "evidence": "The delta specs/kp-card-trailers/spec.md carries three scenarios (lines 9, 13, 17). tasks.md `## Scenario → test map` now has a row for each: «Ролик сервиса без тайтла» → tests/js/kp-reactions-fix.test.js:781 and :770; «Сервис ролик не дал без тайтла» → :790; «Трейлер без тайтла с пульта» → tests/live/kp-trailers.sh, step open-card-no-title.js. The named tests exist under these exact names and this change does not touch them. Group 2 now cites design.md decision 1, and task 2.1 covers the header comment of open-card-no-title.js, which still names KP_14897335 «Буду рядом». The worktree has no uncommitted edit outside the change dir (git status).",
+      "result": "ok"
+    },
+    "red": {
+      "evidence": "tasks.md 1.1 `no RED`: only a live-check fixture changes, plugin behaviour and unit tests do not. The failing state is reproduced live (proposal.md Why: the exact Live.check message for KP_14897335; design.md Context, observations 1–4). No product behaviour changes, so §I's test-first does not apply; the live run in task 3.1 is the GREEN.",
+      "result": "ok"
+    },
+    "platform": {
+      "evidence": "Behaviours the design rests on, each observed: (1) `'reactions' in full` means a title was found: plugins/kp-reactions-fix.js:320-321 assigns result.reactions in enrich, which runs only for a found title (comment at open-card-no-title.js:7, prior change). (2) The four list cards have no TMDB title and the service returns the right Russian video first: design.md Context observation 3 (2026-12-04, cdp.py, collection pages 2–5, video ids named). (3) New releases gain a title within days: observation 1 (5 of 6 in 12 days). (4) The full run passes with KP_1093784: observation 4 (`OK: kp-trailers`). The claim that old series stay out of TMDB is framed as an expectation (\"вряд ли\"), and the design does not rely on it, because the fallback ends in a loud failure.",
+      "result": "ok"
+    },
+    "replaced": {
+      "evidence": "Replaced input: the single fixture KP_14897335 becomes an ordered list of four (design.md decision 1). The guard `!('reactions' in full)` is kept: it becomes the selection criterion, and the step fails when every card has a title. Failure mode: list cards gain titles one by one. Nothing stops proving, because the chosen card still passes the same guard and the same serviceFirst/openCard/play_trailer_button checks, and its id is printed in the result. The spec scenario drops the card name; proposal What Changes says so.",
+      "result": "ok"
+    },
+    "catcher": {
+      "evidence": "Case: all list cards have a title. Live.check throws, cdp.py exits 1, and `set -e` fails tests/live/kp-trailers.sh (header lines 7-8). Case: the chosen card has no title, but the service video is missing or not Russian. serviceFirst (tests/live/kp-trailers/lib.js:41-50) throws in the same chain; the design keeps this strict instead of skipping to the next card, which is correct under §IV. Case: the «1+1» flake. Task 3.1 routes it to root-cause first (§V).",
+      "result": "ok"
+    },
+    "length": {
+      "evidence": "Edited spec sentence: WHEN of «Трейлер без тайтла с пульта», 16 words; all 16 asserted: card open with no title (Live.check on reactions + openCard component=full), focus on «Торренты» (openCard .button--kp-torrent.focus), DPAD_RIGHT and OK (play_trailer_button via ui.py). THEN unchanged, 8 words, all asserted (trailer_plays; serviceFirst + playing.js check the Russian service video). No other rule or spec sentence is added or edited.",
+      "result": "ok"
+    },
+    "bespoke": {
+      "evidence": "design.md `## Standard approach`: `none found` for stable fixtures in live checks against a mutable external catalogue. This is convincing: record/replay standards (VCR-style) would defeat a live device check, and runtime discovery is weighed as Alternative B. The design follows the project's existing pattern, a precondition guard at the head of the step (open-card-no-imdb.js:7). No new script or check is added; an existing live step is edited.",
+      "result": "ok"
+    }
+  },
+  "scenario_coverage": []
+}
