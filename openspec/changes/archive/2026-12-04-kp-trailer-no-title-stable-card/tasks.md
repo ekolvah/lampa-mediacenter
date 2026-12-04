@@ -25,12 +25,12 @@
 ## 4. Verify
 
 - [x] 4.1 `/simplify`, коммит его правок.
-- [ ] 4.2 `openspec validate --strict --all`.
-- [ ] 4.3 `pre-commit run --hook-stage manual --all-files --show-diff-on-failure`.
+- [x] 4.2 `openspec validate --strict --all`.
+- [x] 4.3 `pre-commit run --hook-stage manual --all-files --show-diff-on-failure`.
 
 ## 5. Deliver
 
-- [ ] 5.1 `agent-process archive_change kp-trailer-no-title-stable-card`, затем
+- [x] 5.1 `agent-process archive_change kp-trailer-no-title-stable-card`, затем
   `gh pr create --title "test: kp-trailer-no-title-stable-card" --body-file <отчёт>` (issue
   простой ссылкой), `gh pr merge <PR> --auto --squash`, `agent-process wait_for_pr <PR>`.
 
