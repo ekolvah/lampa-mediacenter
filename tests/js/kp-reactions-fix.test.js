@@ -58,9 +58,12 @@ const plain = (x) => JSON.parse(JSON.stringify(x));
 // Метка сезона (design.md season-complete-badge, решение 8): Maker.map('Card').Card — модуль карточки
 // ядра, его onVisible пишет карточку в calls.visible; убрать хук — drop: ['Maker.map'] или
 // ['Maker.Card.Card.onVisible']. document — createElement и head.appendChild (стили в calls.styles).
+// JacRed (design.md jacred-stale-warning): запросы к http://127.0.0.1:9117/ — в calls.jacred, ответ — jacred:
+// число — база изменена столько часов назад (строка из UTC-полей «сейчас»), иначе объект ответа или
+// { status, statusText } — ошибка. По умолчанию база свежая (час назад).
 function load(over) {
-  const opts = Object.assign({ genres: GENRES, movie: MOVIE, find: FOUND_MOVIE, search: NO_RESULTS, videos: VIDEOS, reactions: REACTIONS, tv: ONE_SEASON, season: NO_RESULTS, parts: HOME, pages: () => NO_RESULTS, active: null, today: TODAY, open: true, history: [], appready: false, scan: [], recs: [], defer: false, drop: [], bookmarks: [], sync: true }, over);
-  const calls = { get: [], tv: [], videos: [], reactions: [], service: [], warn: [], error: [], noty: [], list: [], done: [], listeners: {}, shown: [], timers: [], late: [], sets: [], routes: [], toggles: [], removes: [], visible: [], styles: [], sync: opts.sync, mains: 0 };
+  const opts = Object.assign({ genres: GENRES, movie: MOVIE, find: FOUND_MOVIE, search: NO_RESULTS, videos: VIDEOS, reactions: REACTIONS, tv: ONE_SEASON, season: NO_RESULTS, parts: HOME, pages: () => NO_RESULTS, active: null, today: TODAY, jacred: 1, open: true, history: [], appready: false, scan: [], recs: [], defer: false, drop: [], bookmarks: [], sync: true }, over);
+  const calls = { get: [], tv: [], videos: [], reactions: [], service: [], jacred: [], warn: [], error: [], noty: [], list: [], done: [], listeners: {}, shown: [], timers: [], late: [], sets: [], routes: [], toggles: [], removes: [], visible: [], styles: [], sync: opts.sync, mains: 0 };
   calls.fire = () => calls.timers.splice(0).forEach((t) => t.fn());
   calls.fireMs = (ms) => calls.timers.filter((t) => t.ms === ms).forEach((t) => {
     calls.timers.splice(calls.timers.indexOf(t), 1);
@@ -69,8 +72,9 @@ function load(over) {
   function Reguest() { this.ms = null; }
   Reguest.prototype.timeout = function (ms) { this.ms = ms; };
   Reguest.prototype.silent = function (url, ok, err) {
-    calls.service.push({ url, timeout: this.ms });
-    const s = opts.service;
+    const jacred = url.startsWith('http://127.0.0.1:9117/');
+    (jacred ? calls.jacred : calls.service).push({ url, timeout: this.ms });
+    const s = jacred ? opts.jacred : opts.service;
     if (s && typeof s.status === 'number') err(s);
     else ok(s);
   };
@@ -175,6 +179,8 @@ function load(over) {
   const Router = { call(name, params) { calls.routes.push([name, plain(params)]); } };
   const Arrays = { shuffle(list) { return list.slice(); } };
   const now = new Date(opts.today).getTime();
+  // Число в opts.jacred — возраст базы в часах; иначе это готовый ответ /lastupdatedb.
+  if (typeof opts.jacred === 'number') opts.jacred = { lastupdatedb: jacredTime(now - opts.jacred * HOUR_MS) };
   class FakeDate extends Date {
     constructor(...args) { if (args.length) super(...args); else super(now); }
   }
@@ -2315,4 +2321,68 @@ test('core onVisible still runs', () => {
   const series = visible(c, seasonCard(tmdbShow(153312)));
   const movie = visible(c, seasonCard({ id: 77338, source: 'tmdb', title: '1+1' }));
   assert.deepStrictEqual(c.visible, [series, movie]);
+});
+
+// --- Свежесть базы JacRed (spec jacred-freshness, design.md jacred-stale-warning) ---
+
+const HOUR_MS = 3600 * 1000;
+const pad2 = (n) => String(n).padStart(2, '0');
+// Время базы в формате /lastupdatedb JacRed: dd.MM.yyyy HH:mm в UTC (design.md, наблюдения).
+function jacredTime(ms) {
+  const d = new Date(ms);
+  return pad2(d.getUTCDate()) + '.' + pad2(d.getUTCMonth() + 1) + '.' + d.getUTCFullYear() + ' ' + pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes());
+}
+const logged = (list, msg) => list.filter((a) => a[0] === msg);
+const jacredNoty = (c) => c.noty.filter((t) => t.startsWith('База торрентов') || t.startsWith('Свежесть базы торрентов'));
+
+// Экран «Торренты» открыт: ядро шлёт activity init компонента torrents (design.md, наблюдения).
+function openTorrents(c) {
+  c.listeners.activity({ type: 'init', component: 'torrents' });
+}
+
+test('fresh jacred db: no notice', () => {
+  for (const hours of [1, 47]) {
+    const c = load({ open: false, jacred: hours });
+    openTorrents(c);
+    assert.deepStrictEqual(plain(c.jacred), [{ url: 'http://127.0.0.1:9117/lastupdatedb', timeout: 5000 }], String(hours));
+    assert.deepStrictEqual(jacredNoty(c), [], String(hours));
+    assert.deepStrictEqual(c.error, [], String(hours));
+    assert.deepStrictEqual(logged(c.warn, 'kp-reactions-fix: JacRed DB stale'), [], String(hours));
+  }
+});
+
+test('stale jacred db: notice with days and time', () => {
+  for (const [hours, days] of [[49, 2], [2 * 24 + 20, 2], [3 * 24 + 5, 3]]) {
+    const c = load({ open: false, jacred: hours });
+    openTorrents(c);
+    const since = jacredTime(at(TODAY) - hours * HOUR_MS);
+    assert.deepStrictEqual(jacredNoty(c), ['База торрентов не обновлялась ' + days + ' дн. (с ' + since + ' UTC): новых раздач в поиске нет'], String(hours));
+    assert.strictEqual(logged(c.warn, 'kp-reactions-fix: JacRed DB stale').length, 1, JSON.stringify(c.warn));
+    assert.deepStrictEqual(c.error, [], String(hours));
+  }
+});
+
+test('jacred checked once per torrents open', () => {
+  const c = load({ open: false, jacred: 3 * 24 });
+  openTorrents(c);
+  c.listeners.activity({ type: 'create', component: 'torrents' });
+  c.listeners.activity({ type: 'start', component: 'torrents' });
+  c.listeners.activity({ type: 'init', component: 'main' });
+  c.listeners.activity({ type: 'start', component: 'main' });
+  openTorrents(c);
+  assert.strictEqual(c.jacred.length, 2, JSON.stringify(c.jacred));
+  assert.strictEqual(jacredNoty(c).length, 2, JSON.stringify(c.noty));
+});
+
+test('jacred failed or bad answer: noty and error', () => {
+  for (const [jacred, reason] of [[{ status: 0, statusText: 'error' }, 'HTTP 0 error'], [{}, 'undefined'], [{ lastupdatedb: 'x' }, 'x']]) {
+    const c = load({ open: false, jacred });
+    openTorrents(c);
+    const noty = jacredNoty(c);
+    assert.strictEqual(noty.length, 1, JSON.stringify(c.noty));
+    assert.ok(noty[0].startsWith('Свежесть базы торрентов не проверена: ') && noty[0].includes(reason), noty[0]);
+    const errors = logged(c.error, 'kp-reactions-fix: JacRed freshness unknown');
+    assert.strictEqual(errors.length, 1, JSON.stringify(c.error));
+    assert.ok(String(errors[0][1]).includes(reason), JSON.stringify(errors));
+  }
 });
