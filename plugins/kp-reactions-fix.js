@@ -1431,7 +1431,7 @@
       var updated = answer && answer.lastupdatedb;
       var m = /^(\d\d)\.(\d\d)\.(\d{4}) (\d\d):(\d\d)$/.exec(updated);
       if (!m) return unknown('bad answer: ' + updated);
-      var age = new Date().getTime() - Date.UTC(+m[3], m[2] - 1, +m[1], +m[4], +m[5]);
+      var age = new Date().getTime() - Date.UTC(m[3], m[2] - 1, m[1], m[4], m[5]);
       if (age <= STALE_DAYS * DAY_MS) return;
       var days = Math.floor(age / DAY_MS);
       console.warn('kp-reactions-fix: JacRed DB stale', updated);
