@@ -175,8 +175,7 @@ JacRed отвечает только из своей базы — в отлич�
 "timeSync": 1440,
 ```
 
-Конфиг JacRed читает из корня приложения: `/opt/jacred/init.conf`, а не
-`Data/init.conf`. Новый `syncapi` применяется только после перезапуска.
+Новый `syncapi` применяется только после перезапуска JacRed.
 
 Шаблонный `sync.jacred.stream` отсюда не работает: его Cloudflare отвечает нашему
 IP страницей «Sorry, you have been blocked». Это гео-правило WAF, а не реакция на
