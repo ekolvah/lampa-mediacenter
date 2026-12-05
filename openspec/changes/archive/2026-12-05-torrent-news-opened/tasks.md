@@ -37,12 +37,12 @@
 ## 4. Verify
 
 - [x] 4.1 `/simplify`, коммит его правок.
-- [ ] 4.2 `openspec validate --strict --all` и
+- [x] 4.2 `openspec validate --strict --all` и
   `pre-commit run --hook-stage manual --all-files --show-diff-on-failure`.
 
 ## 5. Deliver
 
-- [ ] 5.1 `agent-process archive_change torrent-news-opened`, `gh pr create --draft --title "feat:
+- [x] 5.1 `agent-process archive_change torrent-news-opened`, `gh pr create --draft --title "feat:
   torrent-news-opened" --body-file <report>` (живая проверка в теле — ожидает разрешения
   пользователя), `agent-process wait_for_pr <PR>`.
 - [ ] 5.2 После архива, без отметки в репозитории; **не в этой сессии**: на приставке смотрят фильм.
