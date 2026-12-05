@@ -33,6 +33,19 @@ def test_finding_locates_secret_without_printing_it(tmp_path: Path, line: str, l
     assert scan_device_secrets([str(target)]) == [f"{target}:2: {label}"]
 
 
+def test_api_key_in_url_is_a_finding(tmp_path: Path) -> None:
+    # Ключ TMDB сервиса новинок: detect-secrets его в URL не видит (torrent-news-row, решение 2).
+    key = "0123456789" + "abcdef0123456789abcdef"
+    target = tmp_path / "leak.md"
+    target.write_text(
+        "GET https://api.themoviedb.org/3/search/movie?" + "api_key=" + key + "&query=x failed\n",
+        encoding="utf-8",
+    )
+    findings = scan_device_secrets([str(target)])
+    assert findings == [f"{target}:1: ключ API в URL"]
+    assert key not in findings[0]
+
+
 def test_placeholder_is_not_a_finding(tmp_path: Path) -> None:
     target = tmp_path / "doc.md"
     target.write_text("http://host/?" + "token=<токен>\n", encoding="utf-8")

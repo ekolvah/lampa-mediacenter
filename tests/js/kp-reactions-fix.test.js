@@ -61,9 +61,12 @@ const plain = (x) => JSON.parse(JSON.stringify(x));
 // JacRed (design.md jacred-stale-warning): запросы к http://127.0.0.1:9117/ — в calls.jacred, ответ — jacred:
 // число — база изменена столько часов назад (строка из UTC-полей «сейчас»), иначе объект ответа или
 // { status, statusText } — ошибка. По умолчанию база свежая (час назад).
+// Новинки на торрентах (design.md torrent-news-row, решение 7): запросы к http://127.0.0.1:9119/ — в
+// calls.news, ответ — news: объект ответа (каждому запросу своя копия), { status, statusText } — ошибка,
+// 'never' — ответа нет. По умолчанию список пуст.
 function load(over) {
-  const opts = Object.assign({ genres: GENRES, movie: MOVIE, find: FOUND_MOVIE, search: NO_RESULTS, videos: VIDEOS, reactions: REACTIONS, tv: ONE_SEASON, season: NO_RESULTS, parts: HOME, pages: () => NO_RESULTS, active: null, today: TODAY, jacred: 1, open: true, history: [], appready: false, scan: [], recs: [], defer: false, drop: [], bookmarks: [], sync: true }, over);
-  const calls = { get: [], tv: [], videos: [], reactions: [], service: [], jacred: [], warn: [], error: [], noty: [], list: [], done: [], listeners: {}, shown: [], timers: [], late: [], sets: [], routes: [], toggles: [], removes: [], visible: [], styles: [], sync: opts.sync, mains: 0 };
+  const opts = Object.assign({ genres: GENRES, movie: MOVIE, find: FOUND_MOVIE, search: NO_RESULTS, videos: VIDEOS, reactions: REACTIONS, tv: ONE_SEASON, season: NO_RESULTS, parts: HOME, pages: () => NO_RESULTS, active: null, today: TODAY, jacred: 1, news: { stale: null, results: [] }, open: true, history: [], appready: false, scan: [], recs: [], defer: false, drop: [], bookmarks: [], sync: true }, over);
+  const calls = { get: [], tv: [], videos: [], reactions: [], service: [], jacred: [], news: [], warn: [], error: [], noty: [], list: [], done: [], listeners: {}, shown: [], timers: [], late: [], sets: [], routes: [], toggles: [], removes: [], visible: [], styles: [], sync: opts.sync, mains: 0 };
   calls.fire = () => calls.timers.splice(0).forEach((t) => t.fn());
   calls.fireMs = (ms) => calls.timers.filter((t) => t.ms === ms).forEach((t) => {
     calls.timers.splice(calls.timers.indexOf(t), 1);
@@ -72,6 +75,12 @@ function load(over) {
   function Reguest() { this.ms = null; }
   Reguest.prototype.timeout = function (ms) { this.ms = ms; };
   Reguest.prototype.silent = function (url, ok, err) {
+    if (url.startsWith('http://127.0.0.1:9119/')) {
+      calls.news.push({ url, timeout: this.ms });
+      const n = opts.news;
+      if (n === 'never') return;
+      return n && typeof n.status === 'number' ? err(n) : ok(plain(n));
+    }
     const jacred = url.startsWith('http://127.0.0.1:9117/');
     (jacred ? calls.jacred : calls.service).push({ url, timeout: this.ms });
     const s = jacred ? opts.jacred : opts.service;
@@ -1539,8 +1548,9 @@ test('recs rows after now watching', () => {
 
 test('recs rows keep place of hidden row', () => {
   const parts = [part(MOVIES_ROW, MOVIES_URL, [AVATAR]), part(SERIES_ROW, SERIES_URL, [STRANGER]), HOME[2]];
-  const c = home({ parts, recs: BOTH_RECS, find: findTv, tv: () => aired('2025-06-01') });
-  assert.deepStrictEqual(titlesOf(c.home[0]), [MOVIES_ROW, REC_MOVIES, REC_SERIES]);
+  const news = { stale: null, results: [recMovie(901)] };
+  const c = home({ parts, recs: BOTH_RECS, find: findTv, tv: () => aired('2025-06-01'), news });
+  assert.deepStrictEqual(titlesOf(c.home[0]), [MOVIES_ROW, 'Новинки на торрентах', REC_MOVIES, REC_SERIES]);
 });
 
 test('recs rows first without now watching', () => {
@@ -1932,9 +1942,9 @@ function drain(c) {
 const newRowCalls = (c) => c.list.filter((l) => NEW_ROWS.some((r) => r.url === l.url));
 
 test('kp rows replaced', () => {
-  const c = newHome();
+  const c = newHome(undefined, { news: { stale: null, results: [recMovie(901)] } });
   assert.strictEqual(c.mains, 0);
-  assert.deepStrictEqual(titlesOf(c.home[0]), [MOVIES_ROW, SERIES_ROW, REC_MOVIES, REC_SERIES]);
+  assert.deepStrictEqual(titlesOf(c.home[0]), [MOVIES_ROW, SERIES_ROW, 'Новинки на торрентах', REC_MOVIES, REC_SERIES]);
   const firstPages = c.list.filter((l) => l.page === 1 && (l.url === MOVIES_URL || l.url === SERIES_URL));
   assert.deepStrictEqual(firstPages, [{ url: MOVIES_URL, page: 1 }, { url: SERIES_URL, page: 1 }]);
   assert.strictEqual(drain(c)[0][0].title, NEW_ROWS[0].title);
@@ -2385,4 +2395,135 @@ test('jacred failed or bad answer: noty and error', () => {
     assert.strictEqual(errors.length, 1, JSON.stringify(c.error));
     assert.ok(String(errors[0][1]).includes(reason), JSON.stringify(errors));
   }
+});
+
+// --- Ряд «Новинки на торрентах» (spec kp-main-torrent-news-row) ---
+
+// Карточки ответа сервиса — TMDB-объекты без source, как их отдаёт search/movie (design.md, решение 2).
+const NEWS_ROW = 'Новинки на торрентах';
+const NEWS_URL = 'http://127.0.0.1:9119/news';
+const NEWS_LIST = 'torrent_news';
+const NEWS_LOG = 'kp-reactions-fix: torrent news';
+const newsFilm = (id) => ({ id, title: 'Новинка ' + id, original_title: 'News ' + id, release_date: '2026-11-01' });
+const newsFilms = (n) => Array.from({ length: n }, (_, i) => newsFilm(i + 1));
+const newsOf = (n, stale) => ({ stale: stale || null, results: newsFilms(n) });
+const watchedMovie = (id) => ({ id, source: 'tmdb', title: 'Новинка ' + id });
+const allTmdb = (cards) => cards.every((card) => card.source === 'tmdb');
+const newsLogged = (list, ...needles) => list.some((a) => a[0].startsWith(NEWS_LOG) && needles.every((n) => a.join(' ').includes(n)));
+
+test('torrent news row after now watching', () => {
+  const c = home({ recs: [recMovie(501), recShow(502)], news: newsOf(30) });
+  assert.deepStrictEqual(titlesOf(c.home[0]), [MOVIES_ROW, SERIES_ROW, NEWS_ROW, REC_MOVIES, REC_SERIES]);
+  const r = row(c, NEWS_ROW);
+  assert.deepStrictEqual(recIds(r), range(1, 20));
+  assert.ok(allTmdb(r.results), JSON.stringify(r.results));
+});
+
+test('torrent news requested once', () => {
+  const c = home({ news: newsOf(3) });
+  drain(c);
+  assert.deepStrictEqual(c.news.map((r) => r.url), [NEWS_URL]);
+});
+
+test('torrent news skips watched tmdb', () => {
+  const c = home({ history: [watchedMovie(3)], news: newsOf(25) });
+  const ids = recIds(row(c, NEWS_ROW));
+  assert.deepStrictEqual(ids, [1, 2].concat(range(4, 18)));
+  assert.strictEqual(ids[19], 21);
+});
+
+test('torrent news skips watched kp', () => {
+  const news = { stale: null, results: newsFilms(3).concat([newsFilm(550)]) };
+  const c = home({ history: [KP_FIGHT], find: findByImdb, news });
+  assert.deepStrictEqual(recIds(row(c, NEWS_ROW)), [1, 2, 3]);
+});
+
+test('torrent news keeps movie with tv id', () => {
+  const c = home({ history: [{ id: 3, source: 'tmdb', name: 'Сериал 3', number_of_seasons: 1 }], news: newsOf(5) });
+  assert.deepStrictEqual(recIds(row(c, NEWS_ROW)), range(1, 5));
+});
+
+test('torrent news all watched: no row', () => {
+  const c = home({ history: range(1, 3).map(watchedMovie), recs: [recMovie(501), recShow(502)], news: newsOf(3) });
+  assert.deepStrictEqual(titlesOf(c.home[0]), [MOVIES_ROW, SERIES_ROW, REC_MOVIES, REC_SERIES]);
+  assert.ok(newsLogged(c.warn), JSON.stringify(c.warn));
+  assert.deepStrictEqual([c.noty, c.error], [[], []]);
+});
+
+test('torrent news incomplete after deadline', () => {
+  const c = home({ history: [watchedMovie(3), KP_FIGHT], find: findByImdb, defer: true, news: newsOf(25) });
+  assert.strictEqual(c.home.length, 0);
+  c.fireMs(5000);
+  const r = row(c, NEWS_ROW);
+  assert.strictEqual(r.title, NEWS_ROW + ' · неполный');
+  assert.deepStrictEqual(recIds(r), [1, 2].concat(range(4, 18)));
+  assert.ok(newsLogged(c.warn, 'KP history'), JSON.stringify(c.warn));
+});
+
+test('torrent news more last page', () => {
+  const c = home({ history: range(1, 5).map(watchedMovie), news: newsOf(45) });
+  const r = fullList(c, NEWS_LIST, 3);
+  assert.deepStrictEqual(r.asked, []);
+  assert.strictEqual(r.got.length, 1);
+  assert.deepStrictEqual(recIds(r.got[0]), range(41, 5));
+  assert.deepStrictEqual([r.got[0].page, r.got[0].total_pages], [3, 3]);
+  assert.ok(allTmdb(r.got[0].results), JSON.stringify(r.got[0].results));
+  assert.strictEqual(c.news.length, 1);
+});
+
+test('torrent news more keeps watched', () => {
+  const c = home({ history: [watchedMovie(3)], news: newsOf(25) });
+  const r = fullList(c, NEWS_LIST, 1);
+  assert.deepStrictEqual(recIds(r.got[0]), range(1, 20));
+  assert.deepStrictEqual([r.got[0].page, r.got[0].total_pages], [1, 2]);
+});
+
+test('torrent news more fetches once when empty', () => {
+  const c = load({ open: false, news: newsOf(25) });
+  const first = fullList(c, NEWS_LIST, 1);
+  assert.deepStrictEqual(c.news.map((r) => r.url), [NEWS_URL]);
+  assert.deepStrictEqual(recIds(first.got[0]), range(1, 20));
+  assert.ok(allTmdb(first.got[0].results), JSON.stringify(first.got[0].results));
+  const second = fullList(c, NEWS_LIST, 2);
+  assert.deepStrictEqual(recIds(second.got[0]), range(21, 5));
+  assert.strictEqual(c.news.length, 1);
+});
+
+test('torrent news more fetch failed: onerror', () => {
+  const c = load({ open: false, news: { status: 0, statusText: 'error' } });
+  assert.deepStrictEqual(fullList(c, NEWS_LIST, 1).got, ['error']);
+  assert.ok(newsLogged(c.error, 'HTTP 0 error'), JSON.stringify(c.error));
+});
+
+test('torrent news failed: noty and error', () => {
+  for (const [news, reason] of [[{ status: 0, statusText: 'error' }, 'HTTP 0 error'], [{}, 'no results']]) {
+    const c = home({ recs: BOTH_RECS, news });
+    assert.deepStrictEqual(titlesOf(c.home[0]), [MOVIES_ROW, SERIES_ROW, REC_MOVIES, REC_SERIES], reason);
+    assert.strictEqual(c.noty.length, 1, JSON.stringify(c.noty));
+    assert.ok(c.noty[0].includes('Новинки на торрентах') && c.noty[0].includes(reason), c.noty[0]);
+    assert.strictEqual(c.error.length, 1, JSON.stringify(c.error));
+    assert.ok(newsLogged(c.error, reason), JSON.stringify(c.error));
+  }
+});
+
+test('torrent news timeout: noty and error', () => {
+  const c = home({ recs: BOTH_RECS, news: 'never' });
+  assert.strictEqual(c.home.length, 0);
+  c.fireMs(5000);
+  assert.deepStrictEqual(titlesOf(c.home[0]), [MOVIES_ROW, SERIES_ROW, REC_MOVIES, REC_SERIES]);
+  assert.strictEqual(c.noty.length, 1, JSON.stringify(c.noty));
+  assert.ok(newsLogged(c.error, 'timeout'), JSON.stringify(c.error));
+});
+
+test('torrent news empty: warn only', () => {
+  const c = home({ recs: BOTH_RECS });
+  assert.deepStrictEqual(titlesOf(c.home[0]), [MOVIES_ROW, SERIES_ROW, REC_MOVIES, REC_SERIES]);
+  assert.ok(newsLogged(c.warn, 'empty'), JSON.stringify(c.warn));
+  assert.deepStrictEqual([c.noty, c.error], [[], []]);
+});
+
+test('torrent news stale title', () => {
+  const c = home({ news: newsOf(3, 'no JacRed changes for 49 h') });
+  assert.strictEqual(row(c, NEWS_ROW).title, NEWS_ROW + ' · устарел');
+  assert.ok(newsLogged(c.warn, 'no JacRed changes for 49 h'), JSON.stringify(c.warn));
 });

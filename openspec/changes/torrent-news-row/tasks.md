@@ -5,10 +5,10 @@
 
 ## 1. RED
 
-- [ ] 1.1 Заглушка `tools/torrent_news.py`: `JacRedFeed` и `TmdbSearch` как `typing.Protocol`,
+- [x] 1.1 Заглушка `tools/torrent_news.py`: `JacRedFeed` и `TmdbSearch` как `typing.Protocol`,
   публичные функции и точка входа, каждая бросает `NotImplementedError`. Без неё тесты падают на
   сборке, а это не RED.
-- [ ] 1.2 `tests/test_torrent_news.py`: двойники в памяти для `JacRedFeed` (очередь страниц или
+- [x] 1.2 `tests/test_torrent_news.py`: двойники в памяти для `JacRedFeed` (очередь страниц или
   исключение на вызов, запись запрошенных `time`), `TmdbSearch` (ответы по паре `(query, year)`,
   исключение для «ошибки», счётчик вызовов) и часы-функция; лог — через `caplog`. Помощник собирает
   страницу так, как её отдаёт JacRed (design.md, Context): `{nextread, collections: [{Key, Value:
@@ -18,14 +18,14 @@
   как `tests/test_trailer_service.py`. `tests/test_ci_check.py`: отдельный тест
   `test_api_key_in_url_is_a_finding` — строка с `api_key=<32 hex>` в URL даёт находку с меткой
   «ключ API в URL» и без значения ключа (design.md, решение 2).
-- [ ] 1.3 `tests/js/kp-reactions-fix.test.js`: двойник `Lampa.Reguest.silent` отвечает на
+- [x] 1.3 `tests/js/kp-reactions-fix.test.js`: двойник `Lampa.Reguest.silent` отвечает на
   `http://127.0.0.1:9119/news` опцией `news` (объект ответа или `{ status, statusText }` — ошибка),
   запросы пишутся в `calls.news`. По умолчанию — `{stale: null, results: []}`, чтобы
   существующие тесты первой порции не менялись. Помощник `newsFilms(n)` делает `n` TMDB-объектов с
   id 1..n. Тесты — по таблице для `kp-main-torrent-news-row` и изменённым сценариям
   `kp-main-new-release-rows` и `kp-main-recommendations`; у существующих тестов этих сценариев
   меняется только ожидание порядка рядов.
-- [ ] 1.4 `agent-process check_red tests/test_torrent_news.py tests/test_plugin_js.py::test_plugin_js
+- [x] 1.4 `agent-process check_red tests/test_torrent_news.py tests/test_plugin_js.py::test_plugin_js
   tests/test_ci_check.py::test_api_key_in_url_is_a_finding`, коммит RED.
 
 ## 2. JacRed на приставке
