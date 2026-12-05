@@ -28,10 +28,10 @@
 
 ## 3. Живая проверка и доки
 
-- [ ] 3.1 `tests/live/torrent-news/opened.js` и шаг `opened` в `tests/live/torrent-news.sh` (в списке
+- [x] 3.1 `tests/live/torrent-news/opened.js` и шаг `opened` в `tests/live/torrent-news.sh` (в списке
   шагов по умолчанию после `more`, в шапке и в сообщении о неизвестном шаге) по решению 6. Проверка:
   `bash -n tests/live/torrent-news.sh`, `node --check tests/live/torrent-news/opened.js`.
-- [ ] 3.2 docs/lampa-config-review.md, описание плагина: ряд пропускает и фильмы, чьи карточки
+- [x] 3.2 docs/lampa-config-review.md, описание плагина: ряд пропускает и фильмы, чьи карточки
   открывали (ключ `kp_torrent_news_opened`, только на этом устройстве). Проверка:
   `python scripts/ci_check.py --only links`. Коммит группы.
 ## 4. Verify
