@@ -5,14 +5,14 @@
 
 ## 1. RED
 
-- [ ] 1.1 `tests/js/kp-reactions-fix.test.js`: опция `newsOpened` двойника кладёт ключ
+- [x] 1.1 `tests/js/kp-reactions-fix.test.js`: опция `newsOpened` двойника кладёт ключ
   `kp_torrent_news_opened` в `store` (как `seen`), по умолчанию ключа нет. Константа
   `NEWS_OPENED = 'kp_torrent_news_opened'` рядом с `NEWS_LIST`. Тесты по таблице «Scenario → test
   map» на готовых помощниках: карточку открывает `openSource(c, 'tmdb' | 'cub', { id, method })`,
   Главную пересобирает `c.main()`, ряд — `row(c, NEWS_ROW)` и `recIds`, «Ещё» — `fullList(c,
   NEWS_LIST, 1)`, записи ключа — `setsOf(c, NEWS_OPENED)`, значение — `plain(c.store[NEWS_OPENED])`,
   предупреждение — `warnedWith(c, NEWS_OPENED)`.
-- [ ] 1.2 `agent-process check_red tests/test_plugin_js.py::test_plugin_js`, коммит RED.
+- [x] 1.2 `agent-process check_red tests/test_plugin_js.py::test_plugin_js`, коммит RED.
 
 ## 2. Плагин
 
