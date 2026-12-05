@@ -2,13 +2,12 @@
   // Ряд «Новинки на торрентах» в первой порции Главной KP (spec kp-main-torrent-news-row, сценарий
   // «Ряд на приставке»): за рядами «Сейчас смотрят», 1–20 карточек tmdb, ни одной из истории.
   var TITLE = 'Новинки на торрентах';
-  var MORE = '.items-line__more, .card-more';
   await waitHome();
 
   var items = lines();
   var titles = items.map(function (l) { return l.data.title; });
   var at = -1;
-  items.forEach(function (l, i) { if (l.data.url === 'torrent_news') at = i; });
+  items.forEach(function (l, i) { if (l.data.url === NEWS_URL) at = i; });
   Live.check(at !== -1, 'нет ряда «' + TITLE + '», ряды: ' + titles.join(' | '));
   var line = items[at];
   if (/ · неполный$/.test(line.data.title)) return 'wait: ряд собран до конца прохода по KP-истории: ' + line.data.title;

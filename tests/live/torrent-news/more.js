@@ -1,9 +1,8 @@
 (async function () {
   // «Ещё» ряда «Новинки на торрентах» (spec kp-main-torrent-news-row, сценарий «Ряд на приставке»):
   // на 1-й странице сетки — первые 20 фильмов ответа сервиса, в его порядке. Шаг идёт после home.
-  var MORE = '.items-line__more, .card-more';
   await waitHome();
-  var line = lines().filter(function (l) { return l.data.url === 'torrent_news'; })[0];
+  var line = lines().filter(function (l) { return l.data.url === NEWS_URL; })[0];
   Live.check(line, 'нет ряда «Новинки на торрентах»');
 
   var answer = await fetch('http://127.0.0.1:9119/news').then(function (r) { return r.json(); });
@@ -17,11 +16,11 @@
   more.dispatchEvent(ev);
   function grid() {
     var a = Lampa.Activity.active();
-    return a.component === 'category_full' && a.url === 'torrent_news' && a.activity.component;
+    return a.component === 'category_full' && a.url === NEWS_URL && a.activity.component;
   }
   var opened = await Live.waitFor(function () { var g = grid(); return g && g.items && g.items.length; }, 5000);
   var a = Lampa.Activity.active();
-  Live.check(opened, '«Ещё» открыло ' + a.component + ' url ' + a.url + ', а не сетку torrent_news');
+  Live.check(opened, '«Ещё» открыло ' + a.component + ' url ' + a.url + ', а не сетку ' + NEWS_URL);
   var got = grid().items.map(function (card) { return card.data && card.data.id; });
   Lampa.Activity.backward();
   Live.check(JSON.stringify(got) === JSON.stringify(want),

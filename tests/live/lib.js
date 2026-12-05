@@ -16,6 +16,9 @@ var Live = {
 
 // Штатные ряды Главной KP по url коллекции, как NOW_WATCHING в plugins/kp-reactions-fix.js.
 var URLS = ['api/v2.2/films/collections?type=TOP_POPULAR_MOVIES', 'api/v2.2/films/collections?type=POPULAR_SERIES'];
+// url ряда «Новинки на торрентах» (NEWS_URL плагина) и кнопка «Ещё» ряда.
+var NEWS_URL = 'torrent_news';
+var MORE = '.items-line__more, .card-more';
 
 // Признак сериала и ключ тайтла — как isTv и recKey в plugins/kp-reactions-fix.js.
 function isTv(card) { return !!(card.number_of_seasons || card.first_air_date); }

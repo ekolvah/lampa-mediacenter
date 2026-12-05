@@ -12,14 +12,6 @@ cd "$(dirname "$0")/../.."
 DIR=tests/live/kp-history-recs
 source tests/live/lib.sh
 
-# Шаг отвечает "wait:", если у рядов « · неполный»: при холодном кэше движка проход по KP-истории
-# дольше 5 с (design.md, Risks). Второй запуск идёт по прогретому кэшу.
-for attempt in 1 2; do
-  echo "== рестарт Lampa: Главная собирается заново (заход $attempt)"
-  restart_lampa
-  out=$(step main-recs) || { echo "$out" >&2; exit 1; }
-  echo "$out"
-  case $out in *'"wait:'*) ;; *) echo "OK: main-recs"; exit 0 ;; esac
-done
-echo "FAIL: ряды рекомендаций дважды собраны до конца прохода по KP-истории" >&2
-exit 1
+# Шаг отвечает "wait:", если у рядов « · неполный» (design.md, Risks): settled_step даёт второй заход.
+settled_step main-recs "ряды рекомендаций дважды собраны до конца прохода по KP-истории"
+echo "OK: main-recs"

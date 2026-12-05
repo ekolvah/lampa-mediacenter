@@ -34,16 +34,8 @@ for s in $steps; do
       echo "ok: $JACRED_LAN — отказ"
       ;;
     home)
-      # « · неполный» при холодном кэше движка: второй заход идёт по прогретому (main-recs.sh).
-      for attempt in 1 2; do
-        echo "== home: рестарт Lampa, Главная собирается заново (заход $attempt)"
-        restart_lampa
-        out=$(step home) || { echo "$out" >&2; exit 1; }
-        echo "$out"
-        case $out in *'"wait:'*) ;; *) continue 2 ;; esac
-      done
-      echo "FAIL: ряд дважды собран до конца прохода по KP-истории" >&2
-      exit 1
+      echo "== home: ряд в первой порции Главной"
+      settled_step home "ряд дважды собран до конца прохода по KP-истории"
       ;;
     more)
       echo "== more: 1-я страница «Ещё»"
