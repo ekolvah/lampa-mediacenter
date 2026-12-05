@@ -20,3 +20,19 @@ restart_lampa() {
   pid=$(adb_sh "pidof top.rootu.lampa" | tr -d '\r')
   MSYS_NO_PATHCONV=1 adb -s "$UGOOS" forward tcp:9222 "localabstract:webview_devtools_remote_$pid"
 }
+
+# Рестарт Lampa и шаг $1, до двух заходов. Ответ шага "wait:" — ряды собраны до конца прохода по
+# KP-истории (холодный кэш движка дольше 5 с), второй заход идёт по прогретому кэшу. Дважды
+# "wait:" — FAIL с текстом $2 и код 1.
+settled_step() {
+  local attempt out
+  for attempt in 1 2; do
+    echo "== рестарт Lampa: Главная собирается заново (заход $attempt)"
+    restart_lampa
+    out=$(step "$1") || { echo "$out" >&2; return 1; }
+    echo "$out"
+    case $out in *'"wait:'*) ;; *) return 0 ;; esac
+  done
+  echo "FAIL: $2" >&2
+  return 1
+}

@@ -17,7 +17,7 @@
   // «Трейлер» в строке кнопок карточки запускает первый ролик этого списка.
   //
   // Источник KP. Главную KP строит плагин (KP.main kp_source не зовётся): ряды «Сейчас смотрят
-  // фильмы/сериалы», за ними рекомендации, при прокрутке — ряды новинок порциями по 5 («Топ
+  // фильмы/сериалы», «Новинки на торрентах», за ними рекомендации, при прокрутке — ряды новинок порциями по 5 («Топ
   // новинок», жанровые по id жанра из KP.menu), карточка на Главной не повторяется (spec
   // kp-main-new-release-rows). Ряд новинок при каждой сборке берёт случайную из первых 5 страниц
   // своего запроса. Ряды «Сейчас смотрят» и их полный список по «Ещё» показывают только
@@ -29,6 +29,10 @@
   // её TMDB-тайтлы встают в очередь recomends_scan, а из recomends_list убираются (spec
   // kp-history-recommendations). Рекомендации ядра плагин копит в отдельных списках типа
   // kp_recs_movie/kp_recs_tv, и Lampa.Recomends.get/page отдают их (spec kp-main-recommendations).
+  // «Новинки на торрентах» — фильмы, что за 30 дней вышли на 3+ трекерах в 1080p+, от сервиса
+  // tools/torrent_news.py на приставке по локальному JacRed (spec kp-main-torrent-news-row): в ряду 20
+  // ещё не просмотренных (набор просмотренного тот же, что у рекомендаций), в «Ещё» — весь список
+  // по 20. Сервис не ответил — Noty и console.error; список устарел — « · устарел» и console.warn.
   //
   // DMCA. Ядро кладёт список CUB tmdb.<cub_domain>/blocked в lampa_settings.dcma, и по нему
   // карточки tmdb/cub таких тайтлов не открываются, а поиск их убирает. Плагин делает поле всегда
@@ -84,6 +88,11 @@
   var REC_TYPE_LIMIT = 500;
   // Добавка к заголовку ряда, собранного не до конца.
   var INCOMPLETE = ' · неполный';
+  // Сервис новинок на торрентах (docs/jacred-on-ugoos.md) и url его ряда: по url перехват KP.list
+  // узнаёт «Ещё» ряда. Карточек в ряду и на странице «Ещё» — REC_PAGE.
+  var NEWS_SERVICE = 'http://127.0.0.1:9119/news';
+  var NEWS_TITLE = 'Новинки на торрентах';
+  var NEWS_URL = 'torrent_news';
   // Штатные ряды kp_source по url, который кладёт его getList.
   var NOW_WATCHING = [
     { url: 'api/v2.2/films/collections?type=TOP_POPULAR_MOVIES', name: 'Сейчас смотрят фильмы' },
@@ -875,13 +884,69 @@
       };
     }
 
-    function addRecs(out) {
+    function recsRows(incomplete) {
       var rows = [recsRow('movie', 'Рекомендуем посмотреть фильмы'), recsRow('tv', 'Рекомендуем посмотреть сериалы')].filter(Boolean);
-      if (historyWaiting) {
+      if (incomplete) {
         console.warn('kp-reactions-fix: recommendations: KP history not resolved before main');
         rows.forEach(function (row) { row.title += INCOMPLETE; });
       }
-      out.push.apply(out, rows);
+      return rows;
+    }
+
+    // Последний ответ сервиса новинок — карточки TMDB, размеченные source 'tmdb': иначе карточка
+    // откроется источником экрана, KP (design.md torrent-news-row, решение 7). Страницы «Ещё» — из него.
+    var newsCards = null;
+    function fetchNews(ok, fail) {
+      var request = new Lampa.Reguest();
+      request.timeout(ROWS_TIMEOUT_MS);
+      request.silent(NEWS_SERVICE, function (json) {
+        if (!json || !Array.isArray(json.results)) return fail('no results');
+        newsCards = json.results.map(function (card) { return Object.assign({}, card, { source: 'tmdb' }); });
+        ok(newsCards, json.stale);
+      }, function (xhr) {
+        fail(['HTTP ' + xhr.status, xhr.statusText].filter(Boolean).join(' '));
+      });
+    }
+
+    // Ряд новинок на торрентах: первые REC_PAGE непросмотренных. news — { cards, stale } или причина
+    // сбоя; incomplete — проход по KP-истории не закончен. Нечего показать — ряда нет.
+    function newsRows(news, incomplete) {
+      if (typeof news === 'string') {
+        console.error('kp-reactions-fix: torrent news not loaded', news);
+        Lampa.Noty.show('Ряд «' + NEWS_TITLE + '» не построен: ' + news);
+        return [];
+      }
+      var isWatched = watchedSet();
+      var results = news.cards.filter(function (card) { return !isWatched(card.id, false); }).slice(0, REC_PAGE);
+      if (!results.length) {
+        console.warn('kp-reactions-fix: torrent news ' + (news.cards.length ? 'all watched' : 'empty'));
+        return [];
+      }
+      var title = NEWS_TITLE;
+      if (news.stale) {
+        console.warn('kp-reactions-fix: torrent news stale', news.stale);
+        title += ' · устарел';
+      }
+      if (incomplete) {
+        console.warn('kp-reactions-fix: torrent news: KP history not resolved before main');
+        title += INCOMPLETE;
+      }
+      return [{ results: results, title: title, url: NEWS_URL, page: 1, total_pages: Math.ceil(news.cards.length / REC_PAGE) }];
+    }
+
+    // «Ещё» ряда новинок: страница последнего ответа без фильтра; ответа ещё не было (Lampa
+    // восстановила экран после перезапуска) — один запрос.
+    function newsList(params, oncomplite, onerror) {
+      function answer(cards) {
+        var page = pageOf(cards, params.page || 1);
+        if (page) oncomplite(page);
+        else onerror();
+      }
+      if (newsCards) return answer(newsCards);
+      fetchNews(answer, function (reason) {
+        console.error('kp-reactions-fix: torrent news not loaded', reason);
+        onerror();
+      });
     }
 
     // Ряды подгрузки с url (spec kp-main-new-release-rows, «Запрос ряда»): окно — годы новинки, id
@@ -949,37 +1014,57 @@
       next(function (more) { fill(out.concat(more), next, done); }, function () { done(out); });
     }
 
-    // Первая порция Главной (design.md, решение 1): ряды NOW_WATCHING и рекомендации. Уходит, когда
-    // собраны ряды, пришёл список жанров KP.menu и закончен проход по KP-истории (рекомендации без её
-    // тайтлов), но не позже ROWS_TIMEOUT_MS. done(out, queue) — ряды и очередь рядов подгрузки; карточки
-    // рядов NOW_WATCHING — в shown. Память рядов пишется после done: её сбой не задерживает Главную.
+    // Первая порция Главной (design.md, решение 1): ряды NOW_WATCHING, новинки на торрентах и
+    // рекомендации. Уходит, когда собраны ряды, пришли ответ /news и список жанров KP.menu и закончен
+    // проход по KP-истории (без её тайтлов новинки и рекомендации её не отсеивают), но не позже
+    // ROWS_TIMEOUT_MS. done(out, queue) — ряды и очередь рядов подгрузки; карточки рядов NOW_WATCHING —
+    // в shown. Память рядов пишется после done: её сбой не задерживает Главную.
     function mainPortion(shown, done) {
       var rows;
       var genres = null;
+      var news = 'timeout';
       var menuMissing = missingFns(['Api.sources.KP.menu']);
+      // Источники в порядке рядов (design.md torrent-news-row, решение 7): каждый отдаёт свои ряды или
+      // пустой список; incomplete — проход по KP-истории к сборке не закончен.
+      var sources = [
+        function () {
+          var built = rows.build();
+          built.forEach(function (row) { row.results.forEach(function (card) { shown[card.id] = true; }); });
+          return built;
+        },
+        function (incomplete) { return newsRows(news, incomplete); },
+        function (incomplete) { return recsReady ? recsRows(incomplete) : []; }
+      ];
       var wait = waiter(function () {
-        var out = rows.build();
-        out.forEach(function (row) { row.results.forEach(function (card) { shown[card.id] = true; }); });
-        if (recsReady) addRecs(out);
+        var incomplete = !!historyWaiting;
+        var out = [];
+        sources.forEach(function (source) { out.push.apply(out, source(incomplete)); });
         done(out, newRows(genres, menuMissing || (genres ? '' : 'KP.menu: no answer')));
         rows.save();
       }, ROWS_TIMEOUT_MS);
       rows = filterRows(wait.pending);
+      var settle = wait.pending();
+      fetchNews(settle(function (cards, stale) { news = { cards: cards, stale: stale }; }), settle(function (reason) { news = reason; }));
       if (!menuMissing) {
         KP.menu({}, wait.pending()(function (list) { genres = Array.isArray(list) ? list : []; }));
       }
-      if (recsReady && historyWaiting) historyWaiting.push(wait.pending()(function () {}));
+      if (historyWaiting) historyWaiting.push(wait.pending()(function () {}));
       wait.start();
     }
 
-    // «Ещё» у ряда NOW_WATCHING: category_full зовёт KP.list с url ряда и page 1, 2, … Остальные
-    // списки идут в kp_source как есть.
+    // «Ещё» рядов плагина: category_full зовёт KP.list с url ряда и page 1, 2, … Обработчик — по url;
+    // остальные списки идут в kp_source как есть.
     var orgList = KP.list;
     var srcPages = {}; // url коллекции → число её страниц, из её ответов
+    var listHandlers = Object.create(null);
+    NOW_WATCHING.forEach(function (spec) {
+      listHandlers[spec.url] = function (params, oncomplite, onerror) { listBatch(spec, params, oncomplite, onerror); };
+    });
+    listHandlers[NEWS_URL] = newsList;
     KP.list = function (params, oncomplite, onerror) {
-      var spec = NOW_WATCHING.filter(function (s) { return params && s.url === params.url; })[0];
-      if (!spec) return orgList.apply(KP, arguments);
-      listBatch(spec, params, oncomplite, onerror);
+      var handler = params && listHandlers[params.url];
+      if (!handler) return orgList.apply(KP, arguments);
+      handler(params, oncomplite, onerror);
     };
 
     // Отдельные списки фильмов и сериалов (design.md kp-split-recommendations, решение 1): ядро
@@ -1017,26 +1102,36 @@
 
     // Найденные TMDB-тайтлы KP-истории (applyRecs) — просмотренное вдобавок к истории tmdb/cub.
     var kpWatched = {};
-    // Замена Recomends.get ядра над списком типа (решение 2): id и тип, а не только id, как у ядра.
-    function recsGet(type) {
+    // Просмотренное сейчас — история tmdb/cub и kpWatched — по id и типу, а не только по id, как у
+    // ядра. Возвращает isWatched(id, tv).
+    function watchedSet() {
       var seen = {};
       Lampa.Favorite.get({ type: 'history' }).forEach(function (h) {
         if (isCoreSource(h)) seen[recKey(h.id, isTv(h))] = true;
       });
+      return function isWatched(id, tv) {
+        var key = recKey(id, tv);
+        return !!(seen[key] || kpWatched[key]);
+      };
+    }
+    // Замена Recomends.get ядра над списком типа (решение 2).
+    function recsGet(type) {
+      var isWatched = watchedSet();
       var tv = type == 'tv';
-      return recLists[tv ? 'tv' : 'movie'].slice().reverse().filter(function (e) {
-        var key = recKey(e.id, tv);
-        return !seen[key] && !kpWatched[key];
-      });
+      return recLists[tv ? 'tv' : 'movie'].slice().reverse().filter(function (e) { return !isWatched(e.id, tv); });
     }
     recsGet.__kp_split = true; // только для живой проверки tests/live/main-recs.sh
+    // Страница page списка «Ещё» по REC_PAGE карточек; за концом списка — null.
+    function pageOf(list, page) {
+      var results = list.slice((page - 1) * REC_PAGE, page * REC_PAGE);
+      return results.length ? { results: results, total_pages: Math.ceil(list.length / REC_PAGE), page: page } : null;
+    }
     // Копия page ядра над recsGet: её зовёт экран «Ещё».
     function recsPage(object, call, empty) {
-      var all = recsGet(object.media);
-      var page = object.page || 1;
-      var result = all.slice((page - 1) * REC_PAGE, page * REC_PAGE);
-      if (!result.length) return empty({ status: 404 });
-      call({ results: result, title: Lampa.Lang.translate('title_recomend_watch'), total_pages: Math.ceil(all.length / REC_PAGE), page: page });
+      var result = pageOf(recsGet(object.media), object.page || 1);
+      if (!result) return empty({ status: 404 });
+      result.title = Lampa.Lang.translate('title_recomend_watch');
+      call(result);
     }
 
     if (typeof KP.main === 'function') {

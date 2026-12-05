@@ -62,6 +62,8 @@ _DEVICE_SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     # документации, где `account_email=` упомянут как имя параметра, а не как значение.
     ("почта аккаунта в URL", re.compile(r"account_email=[^&\s\"'<>\[\]`]*(?:@|%40)")),
     ("uid аккаунта в URL", re.compile(r"[?&]uid=[0-9A-Za-z]{5,}")),
+    # Ключ TMDB сервиса новинок: detect-secrets ключ в URL не видит (torrent-news-row, решение 2).
+    ("ключ API в URL", re.compile(r"api_key=[0-9A-Za-z]{16,}")),
     ("пароль в открытом виде", re.compile(r"(?i)\b(?:pass|password|passwd)\s*[=:]\s*[\"']?\S{4,}")),
 )
 # Заглушка вместо значения — не находка. Форма `<...>` шаблонами выше не ловится по

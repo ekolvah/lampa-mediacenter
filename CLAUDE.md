@@ -18,7 +18,8 @@
   на реальном устройстве, и общие best-practice рекомендации по TorrServe/HDR/звуку.
 - [docs/jacred-on-ugoos.md](docs/jacred-on-ugoos.md) — сервисы в Debian-chroot на
   приставке: свой парсер торрентов (JacRed) вместо публичного `jac.red` и сервис
-  русских трейлеров с YouTube для KP-карточек: что развёрнуто, как запускать после
+  русских трейлеров с YouTube для KP-карточек, сервис новинок на торрентах для ряда Главной
+  (`127.0.0.1:9119/news`, ключ TMDB в `.env`): что развёрнуто, как запускать после
   перезагрузки, как обновлять базу и yt-dlp, как откатить.
 - [docs/hermes-agent-on-ugoos.md](docs/hermes-agent-on-ugoos.md) — Hermes Agent
   (бот Telegram на ChatGPT Plus) в том же chroot: установка на armv7l, автозапуск, RAM, откат.

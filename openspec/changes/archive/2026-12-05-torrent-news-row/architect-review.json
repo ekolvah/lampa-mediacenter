@@ -1,0 +1,67 @@
+{
+  "verdict": "approve",
+  "round": 3,
+  "reviewer": "architect-reviewer",
+  "reasoning": "The round-2 platform finding is answered: the «Ещё» pages must open as `tmdb`, one parse of `/news` sets the source, and two named tests assert it. All eight classes are ok.",
+  "classes": {
+    "simpler": {
+      "evidence": "The in-memory design is adopted (design.md decision 4). The state-file alternative is recorded with its cost: corruption, format change, write errors, cleanup. The persistence requirement and its scenarios are gone. The price is an empty row for ~1–2 min after a reboot and ~100 TMDB searches per start; task 6.2 measures the time. The 5-min retry after a failed poll names its cause: JacRed starting later than the service at boot. It is pinned by «JacRed не отвечает». No simpler design is left: the 30-day rescan already reuses the first-poll path.",
+      "result": "ok"
+    },
+    "map": {
+      "evidence": "62 scenarios (unchanged in round 3): torrent-news-service 31, kp-main-torrent-news-row 17, kp-main-new-release-rows 5, kp-main-recommendations 9. Each has a row in tasks.md «Scenario → test map»: a named pytest or node test, or a tests/live step for the 5 device scenarios. «Вес по лучшей раздаче трекера» now has dates: A 120 from 2026-11-20, B 120 from 2026-11-25, so B comes first. «Найден по оригинальному названию» and «Фильм вышел из окна» (window + 1 h) also name a single outcome.",
+      "result": "ok"
+    },
+    "red": {
+      "evidence": "Task 1.1 adds a stub tools/torrent_news.py with Protocols, public functions and an entry point that raise NotImplementedError, so collection succeeds and the tests fail. Task 1.4 passes the unparametrized `tests/test_ci_check.py::test_api_key_in_url_is_a_finding`, which fails until the pattern exists (scripts/ci_check.py:59-66 has no `api_key=`). `tests/test_plugin_js.py::test_plugin_js` exists (:10) and fails while any new node test fails. A test that passes vacuously against the stub would show up green, and check_red counts any green test as not RED.",
+      "result": "ok"
+    },
+    "platform": {
+      "evidence": "Record shape: design.md Context gives the `{Key, Value: {time, fileTime, torrents: {url: TorrentDetails}}}` shape from SyncController.cs and two records captured on the box on 2026-12-05 (`be/9114…`, `98/1d8a…`). Task 2.1 checks one live collection against it and has a stop condition. Card source: decision 7 cites the observation that a card opens with `source: data.source || Storage.field('source')` (archive/2026-11-20-kp-main-recommendations/design.md:25-30). On both the KP Главная and the KP list screen that is `KP`. The «Ещё» path goes through the KP.list hook (plugins/kp-reactions-fix.js:977-983) into category_full of source KP. The round-2 gap is now closed in three places. (1) Spec «„Ещё“ — весь список» requires every page card to open as `tmdb`, and the THEN of «Последняя страница» and «„Ещё“ без ответа в памяти» asserts it. (2) Decision 7 sets `source: 'tmdb'` in one place, the parse of the `/news` response. Both the first-portion request and the fetch-once «Ещё» request use that parse, and the module variable holds the marked list. This fits torrent-news-service «Ответ со списком», which returns TMDB results «без изменений», with no `source`. (3) Task 4.2 repeats the single-parse rule, and its check names `source === 'tmdb'` in «torrent news more last page» and «torrent news more fetches once when empty». In the row, «Ряд за «Сейчас смотрят»» already asserts the `tmdb` source.",
+      "result": "ok"
+    },
+    "replaced": {
+      "evidence": "This is unchanged from round 1 and still holds. `listenip` any → 127.0.0.1 and the dropped `opensync: false` guard are listed in decision 1. Beside them are what is lost (LAN access, re-checked in task 2.1) and the catcher (live step `lan`, task 6.3). recsGet's watched set moves to `isWatched`, and the KP.list hook becomes a url→handler table. Both are covered by the unchanged recs and NOW_WATCHING «Ещё» tests. No declared input is replaced by a caller-supplied one.",
+      "result": "ok"
+    },
+    "catcher": {
+      "evidence": "Hung request: urlopen timeouts of 60 s for JacRed and 10 s for TMDB end the poll with an error (decision 3). Unexpected exception: the per-poll catch-all logs ERROR, sets stale and retries in 5 min («Непредвиденная ошибка опроса»). A dead or stuck thread: stale is computed at GET /news, with «last finished poll older than 2 h» («Опрос завис»). opensync off or syncapi dead: the cursor is older than 48 h, which also fires right after a start, since the initial cursor is now−30d. Revoked TMDB key: ERROR and stale, then « · устарел» and console.warn in the plugin. Service down or late: Noty and console.error (status 0, 5 s timeout, `{}`). In the plugin the timeout has to be read in waiter's done, because waiter drops late callbacks (plugins/kp-reactions-fix.js:629-657). Task 4.1 names it and «Сервис не ответил за 5 с» tests it. «Ещё» with nothing stored: one fetch, with a failure going to onerror and console.error. Key in a committed file: the `secrets` gate with the new `api_key=` pattern.",
+      "result": "ok"
+    },
+    "length": {
+      "evidence": "Rule words, excluding scenario lines: torrent-news-service 833 with 31 scenarios; kp-main-torrent-news-row 386 with 17 (+9 for the new «Ещё» source sentence, asserted by «Последняя страница» and «„Ещё“ без ответа в памяти»); kp-main-new-release-rows 326 with 5; kp-main-recommendations 212 with 9. The five round-1 untested sentences still have tests: ageing out, « · неполный», the 5 s timeout, the loopback bind and the undated result. A few words are still unasserted: the `multfilm` type, the «non-letters → one space» normalization and 8 of the 9 CAM words. Each is a list item of a rule whose main branch is tested, and each can be a parametrized case in the existing test.",
+      "result": "ok"
+    },
+    "bespoke": {
+      "evidence": "proposal.md «## Standard approach» names the JacRed sync API docs and SyncController.cs, the TMDB rate-limit and FAQ pages, and two searches (gh code search for sync API clients, gh repo search for lampa plugins). Its «none found» is convincing, and the design follows the standard API. Decision 3 covers tools/torrent_news.py: problem #142, and why the trailer service does not fit. The start.d and live scripts follow existing patterns. Decision 2 now records the planner's detect-secrets 1.5.0 run (`results: {}`) as the reason for the `api_key=` pattern. docs/quality-gates.md (:41, :73) is in Impact and task 3.6.",
+      "result": "ok"
+    }
+  },
+  "scenario_coverage": [
+    {
+      "capability": "torrent-news-service",
+      "scenario": "Снаружи JacRed недоступен",
+      "reason": "Needs the real box and a LAN client; tests/live/torrent-news.sh step `lan`, run in task 6.3, not in CI."
+    },
+    {
+      "capability": "torrent-news-service",
+      "scenario": "Изменения отдаются на приставке",
+      "reason": "Needs the box's JacRed after its daily sync; step `service` of tests/live/torrent-news.sh (tasks 2.1, 6.2)."
+    },
+    {
+      "capability": "torrent-news-service",
+      "scenario": "Новинки на приставке",
+      "reason": "Needs the deployed service started from start.d and live TMDB; step `service` (task 6.2)."
+    },
+    {
+      "capability": "kp-main-torrent-news-row",
+      "scenario": "Ряд на приставке",
+      "reason": "Needs Lampa on the box with the new plugin sha; steps `home` and `more` (task 6.3)."
+    },
+    {
+      "capability": "kp-main-recommendations",
+      "scenario": "Ряды на приставке",
+      "reason": "Needs Lampa on the box; tests/live/main-recs.sh after task 5.2 (task 6.3)."
+    }
+  ]
+}
