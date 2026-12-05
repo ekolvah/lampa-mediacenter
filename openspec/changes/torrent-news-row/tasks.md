@@ -104,16 +104,16 @@
 
 ## 6. Выкатка
 
-- [ ] 6.1 Снапшот `<дата>_torrent-news-service`; `adb push tools/torrent_news.py` и
+- [x] 6.1 Снапшот `<дата>_torrent-news-service`; `adb push tools/torrent_news.py` и
   `adb push .env` в `/data/debian/opt/torrent-news/`, `tools/start.d/torrent-news.sh` в
   `/data/debian/root/start.d/`, запуск. Проверка: в логе сервиса нет ERROR, нет значения ключа.
-- [ ] 6.2 Во время начальной загрузки (~30 страниц) снимать `ps -o rss` процесса сервиса и
+- [x] 6.2 Во время начальной загрузки (~30 страниц) снимать `ps -o rss` процесса сервиса и
   `free`; пик RSS, время загрузки (столько после перезагрузки приставки нет ряда) и, после
   ближайшего суточного синка JacRed, число страниц и коллекций первого опроса — в `NOTES.md`
   снапшота. Если пик больше 150 МБ — остановиться
   и вернуть вопрос в design.md, решение 4. Проверка: шаг `service` `tests/live/torrent-news.sh`
   зелёный.
-- [ ] 6.3 Снапшот `<дата>_kp-reactions-fix-<sha>`, подключение плагина на sha ветки, перезапуск Lampa.
+- [x] 6.3 Снапшот `<дата>_kp-reactions-fix-<sha>`, подключение плагина на sha ветки, перезапуск Lampa.
   Проверка: `bash tests/live/torrent-news.sh` и `bash tests/live/main-recs.sh` зелёные; по
   CLAUDE.md — рестарт процесса и `screencap` Главной (вёрстка ряда).
 
