@@ -19,9 +19,10 @@
   var incomplete = titles.filter(function (t) { return /^Рекомендуем посмотреть.* · неполный$/.test(t); });
   if (incomplete.length) return 'wait: ряды рекомендаций собраны до конца прохода по KP-истории: ' + incomplete.join(', ');
 
-  // 1. Сразу за последним рядом «Сейчас смотрят» — оба ряда рекомендаций с «Ещё».
+  // 1. Сразу за последним рядом «Сейчас смотрят» и рядом «Новинки на торрентах» (url torrent_news),
+  // если он есть, — оба ряда рекомендаций с «Ещё».
   var last = -1;
-  items.forEach(function (l, i) { if (NOW_WATCHING.indexOf(l.data.url) !== -1) last = i; });
+  items.forEach(function (l, i) { if (NOW_WATCHING.indexOf(l.data.url) !== -1 || l.data.url === 'torrent_news') last = i; });
   var recs = TITLES.map(function (title, k) {
     var line = items[last + 1 + k];
     Live.check(line && line.data.title === title, 'за «Сейчас смотрят» нет «' + title + '», ряды: ' + titles.join(' | '));

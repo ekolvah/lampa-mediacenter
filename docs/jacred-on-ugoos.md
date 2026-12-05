@@ -1,4 +1,4 @@
-# Свой JacRed и сервис трейлеров на приставке (Debian chroot)
+# Свой JacRed, сервисы трейлеров и новинок на приставке (Debian chroot)
 
 Lampa ищет торренты через парсер. По умолчанию это чужой публичный `jac.red` —
 он работает, пока запросов немного, но отбивает нагрузку: замер на устройстве —
@@ -21,10 +21,12 @@ Jackett для этой роли не подходит: у него нет св�
 | JacRed | `/opt/jacred` (внутри chroot) | 3.7.2, ассет `jacred-linux-arm.zip` (self-contained, 104 МБ) |
 | База | `/opt/jacred/Data` | 4.8 ГБ, `fdb` из 256 шардов + `masterDb.bz`, ~1.25 млн ключей |
 | Конфиг | `/opt/jacred/init.conf` | читается из корня приложения, **не** из `Data/init.conf` |
-| HTTP | `http://127.0.0.1:9117` | `listenip: any`, `opensync: false` |
+| HTTP | `http://127.0.0.1:9117` | `listenip: 127.0.0.1`, `opensync: true` |
 | Python | `/usr/bin/python3` (внутри chroot) | 3.13 из Debian 13 (`python3`, `python3-venv`, `git`) |
 | Сервис трейлеров | `/opt/trailer-search` (внутри chroot) | `trailer_service.py` + venv по [../tools/trailer-search.requirements.txt](../tools/trailer-search.requirements.txt) |
 | HTTP трейлеров | `http://127.0.0.1:9118/trailer` | только loopback |
+| Сервис новинок | `/opt/torrent-news` (внутри chroot) | `torrent_news.py` (только stdlib) + `.env` с ключом TMDB |
+| HTTP новинок | `http://127.0.0.1:9119/news` | только loopback |
 
 Про конфиг стоит запомнить: в дистрибутиве лежит `Data/init.conf`, и выглядит он
 как рабочий файл настроек, но приложение его не читает — это шаблон. Без файла в
@@ -39,8 +41,9 @@ Lampa настроена на этот адрес: `jackett_url` = `http://127.0
 Смешанного контента нет: страница Lampa открыта по `http://lampa.mx`.
 
 Краулинг трекеров намеренно НЕ включён: cron-задачи из `Data/crontab` не
-установлены, приставка сама трекеры не опрашивает. `opensync: false` — наружу
-`/sync/*` не отдаём. Как база пополняется — раздел «Откуда берутся новые
+установлены, приставка сама трекеры не опрашивает. `opensync: true` открывает `/sync/*` —
+их читает сервис новинок; `listenip: 127.0.0.1` держит весь JacRed на loopback, из
+домашней сети порт 9117 не отвечает. Как база пополняется — раздел «Откуда берутся новые
 торренты».
 
 ## Сервис трейлеров
@@ -82,9 +85,38 @@ adb shell '/system/bin/sh /data/local/tmp/chroot-debian.sh -c "TMPDIR=/tmp /opt/
 
 и перезапустить сервис (раздел «Запуск»).
 
+## Новинки на торрентах
+
+Сервис `tools/torrent_news.py` раз в час читает изменения своей базы JacRed
+(`/sync/fdb/torrents`, поэтому `opensync: true`) и отбирает фильмы, у которых за последние
+30 дней появились первые раздачи 1080p и выше, не экранки, на 3+ трекерах. Каждый фильм
+сопоставляется с TMDB (название и год), список — по убыванию раздающих:
+
+```bash
+# внутри chroot
+curl http://127.0.0.1:9119/news
+# {"stale": null, "results": [<карточка TMDB>, …]}
+```
+
+Клиент — ряд «Новинки на торрентах» плагина `kp-reactions-fix` на Главной KP
+([lampa-config-review.md](lampa-config-review.md)). Состояние только в памяти: после старта
+сервис собирает окно за 30 дней первым опросом, и до его конца `/news` отдаёт `stale` «first
+poll not finished» с пустым списком. `stale` не `null` — список устарел или неполон: последний
+удачный опрос старше 2 ч, опрос или TMDB упали, в JacRed нет коллекций дольше 48 ч; причины
+через `; `, каждая есть и ERROR в `/opt/torrent-news/run.log`. Плагин показывает такой ряд с
+« · устарел» в заголовке и `console.warn`; сервис не ответил — ряда нет, `Lampa.Noty`
+«Ряд «Новинки на торрентах» не построен: …» и `console.error`.
+
+Ключ TMDB — `TMDB_API_KEY=<ключ>` в `/opt/torrent-news/.env`; без него сервис не стартует
+(ERROR в `run.log`). Файл в git не попадает, кладётся с компьютера:
+
+```bash
+adb push .env /data/debian/opt/torrent-news/.env
+```
+
 ## Запуск
 
-После загрузки приставки оба сервиса поднимаются сами: `/system/su.d/99chroot`
+После загрузки приставки все сервисы поднимаются сами: `/system/su.d/99chroot`
 (SuperSU выполняет этот каталог при загрузке) запускает внутри chroot каждый
 `/root/start.d/*.sh`. Никаких действий с ноутбука не требуется; новый сервис — новый
 файл в `start.d/`, без правки `/system`.
@@ -94,6 +126,7 @@ adb shell '/system/bin/sh /data/local/tmp/chroot-debian.sh -c "TMPDIR=/tmp /opt/
 ```bash
 adb shell '/system/bin/sh /data/local/tmp/chroot-debian.sh /root/start.d/jacred.sh'
 adb shell '/system/bin/sh /data/local/tmp/chroot-debian.sh /root/start.d/trailer-search.sh'
+adb shell '/system/bin/sh /data/local/tmp/chroot-debian.sh /root/start.d/torrent-news.sh'
 ```
 
 Команды на приставке идут после `adb root` (`adb shell id` → `uid=0`). Запуск идемпотентен
@@ -133,8 +166,10 @@ adb push tools/chroot-debian.sh   /data/local/tmp/chroot-debian.sh
 adb push tools/chroot-boot.sh     /data/local/tmp/chroot-boot.sh
 adb push tools/chroot-start.sh    /data/debian/root/chroot-start.sh
 adb shell mkdir -p /data/debian/root/start.d
-adb push tools/start.d/jacred.sh tools/start.d/trailer-search.sh /data/debian/root/start.d/
+adb push tools/start.d/jacred.sh tools/start.d/trailer-search.sh tools/start.d/torrent-news.sh /data/debian/root/start.d/
 adb push tools/trailer_service.py /data/debian/opt/trailer-search/trailer_service.py
+adb shell mkdir -p /data/debian/opt/torrent-news
+adb push tools/torrent_news.py /data/debian/opt/torrent-news/torrent_news.py
 adb shell chmod 755 /data/local/tmp/chroot-debian.sh
 # автозапуск: единственная запись в /system
 adb shell 'mount -o rw,remount / &&
@@ -199,7 +234,8 @@ curl -s https://jac-red.ru/sync/conf     # {"fbd":true,...}
 измеряется неделями.
 
 Не путать с `opensync` — это про обратное направление: отдавать наши
-`/sync/torrents`, `/sync/fdb`, `/sync/conf` наружу. У нас `false`.
+`/sync/torrents`, `/sync/fdb`, `/sync/conf`. У нас `true`, но только на loopback
+(`listenip: 127.0.0.1`): их читает сервис новинок.
 
 Курсор — `Data/temp/lastsync.txt`, одно число: 100-наносекундные интервалы от
 1601-01-01 (`DateTime.ToFileTimeUtc`, а не тики .NET от года 1). Пересчёт:
@@ -270,6 +306,12 @@ nextread=True` дата — это докуда база догналась.
 Только сервис трейлеров: остановить его (команда `--stop` из «Запуск»), удалить
 `/data/debian/root/start.d/trailer-search.sh` и `/data/debian/opt/trailer-search`. Плагин
 без сервиса работает как раньше: TMDB-видео и `console.warn`, что русского трейлера нет.
+
+Только сервис новинок: остановить его
+(`start-stop-daemon --stop --retry 5 --pidfile /opt/torrent-news/torrent-news.pid --remove-pidfile`
+внутри chroot), удалить `/data/debian/root/start.d/torrent-news.sh` и `/data/debian/opt/torrent-news`.
+Плагин без сервиса строит Главную без ряда, с `Lampa.Noty` и `console.error`; `opensync`
+в `init.conf` можно вернуть в `false`.
 
 Всю установку:
 

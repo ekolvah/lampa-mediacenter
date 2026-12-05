@@ -81,7 +81,7 @@
 
 ## 5. Живые проверки и доки
 
-- [ ] 5.1 `isTv`, `recKey` и `kpKeys` переезжают из `tests/live/kp-history-recs/lib.js` в
+- [x] 5.1 `isTv`, `recKey` и `kpKeys` переезжают из `tests/live/kp-history-recs/lib.js` в
   `tests/live/lib.js`, чтобы ими пользовались оба каталога шагов. `tests/live/torrent-news.sh` на
   `tests/live/lib.sh`, шаги `home.js` и `more.js` — на `lines()` и `waitHome()` из `tests/live/lib.js`:
   - `service`: `tests/live/torrent-news/service.sh` через `adb shell` проверяет `/sync/fdb/torrents`
@@ -93,10 +93,10 @@
   - `more` (`more.js`): 1-я страница «Ещё» совпадает с первыми 20 `results` ответа сервиса.
 
   Проверка: `bash -n tests/live/torrent-news.sh`, `node --check` для `home.js` и `more.js`.
-- [ ] 5.2 `tests/live/kp-history-recs/main-recs.js`, проверка 1: рекомендации ищутся за последним
+- [x] 5.2 `tests/live/kp-history-recs/main-recs.js`, проверка 1: рекомендации ищутся за последним
   рядом «Сейчас смотрят» или рядом с `url` `torrent_news`, если он есть (delta «Ряды на
   приставке» `kp-main-recommendations`). Проверка: `node --check`.
-- [ ] 5.3 docs/jacred-on-ugoos.md: `opensync` и `listenip 127.0.0.1` в описании JacRed; раздел
+- [x] 5.3 docs/jacred-on-ugoos.md: `opensync` и `listenip 127.0.0.1` в описании JacRed; раздел
   «Новинки на торрентах»: что делает сервис, что после старта ряд появляется через первый опрос,
   где лежит `.env` (как класть ключ `adb push`), автозапуск, что значат `stale` и Noty в Lampa, откат. docs/lampa-config-review.md:
   описание плагина. CLAUDE.md: строка о сервисе в описании docs/jacred-on-ugoos.md. Проверка:
