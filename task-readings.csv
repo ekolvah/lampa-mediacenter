@@ -33,3 +33,4 @@ pr,change,task_id,start,merged_at,hours,agent_hours,lines,plan_rounds,code_round
 135,kp-new-rows-rotation,issue-134,,2026-12-02T18:38:32Z,,,564,2,2,,,,,,telemetry: no token sample of 74e5632e-34d9-45d0-a6f7-aef20c69d75a; telemetry: no token sample of baf18914-f196-47ab-9d75-2557f405a1cf
 137,jacred-stale-warning,issue-136,,2026-12-04T17:16:52Z,,,422,2,1,,,,,,telemetry: no token sample of 04d0ecae-3cfb-41d9-8ac4-441d2d97a24f
 139,kp-trailer-no-title-stable-card,issue-138,,2026-12-04T19:51:34Z,,,242,2,1,,,,,,telemetry: no token sample of 109136d4-3664-4bb5-b143-db2abca663a1
+144,torrent-news-row,issue-142,,2026-12-05T19:15:49Z,,,3075,3,1,,,,,,telemetry: no token sample of 10b5ab0c-c845-4301-97cb-7ae553f95f72; telemetry: no token sample of d40cc5b2-2680-4b78-bd57-54af541b6784
