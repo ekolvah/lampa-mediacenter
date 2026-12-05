@@ -1,0 +1,47 @@
+{
+  "verdict": "approve",
+  "round": 2,
+  "reviewer": "architect-reviewer",
+  "reasoning": "All three round-1 findings are closed: the cub scenario now asserts the key, the untested sync sentence left the spec, and the deferred live check gates `gh pr ready` and auto-merge in Deliver 5.2. The design stays minimal and rests on observed behaviour.",
+  "classes": {
+    "simpler": {
+      "evidence": "Considered: (a) write opened cards into Lampa history: excluded by Non-Goals; history is account-synced and user-visible. (b) mark only row-origin opens via a card field or params.card: rejected in design.md decision 1 (the field leaks into Favorite records; reference survival from Router to full is unobserved). (c) unbounded memory with a length cap: rejected in decision 2. The chosen design reuses the existing full wrapper (plugins/kp-reactions-fix.js:537-569, markOpened) and adds one key, one reader and one filter term in newsRows (:919-920); moving newsCards (:898) to module scope (decision 3) is the smallest way for the wrapper to see the answer.",
+      "result": "ok"
+    },
+    "map": {
+      "evidence": "All 14 delta scenarios have a row in tasks.md 'Scenario → test map'. The 5 MODIFIED scenarios map to existing tests in tests/js/kp-reactions-fix.test.js (verified present). There are 8 new JS tests on existing helpers (openSource :242, c.main :255, row :265, fullList :1337, setsOf :1431, plain :15, warnedWith :459) and the live step is in Deliver 5.2. Round-1 gap closed: 'Открытая карточка в «Ещё» на месте' now also asserts `kp_torrent_news_opened` = [3] after a `cub` open, so the cub source has a test that can fail.",
+      "result": "ok"
+    },
+    "red": {
+      "evidence": "Group 1 (tasks.md 1.1-1.2) writes the mapped tests and runs `agent-process check_red tests/test_plugin_js.py::test_plugin_js`, then commits RED. These tests fail before the implementation: opened card leaves row, stays in more (key [3]), memory keeps only listed, memory corrupt: warn. The negative guards (tv, outside list, before answer, reopen) pass at RED by nature.",
+      "result": "ok"
+    },
+    "platform": {
+      "evidence": "(1) Core does not write a card opening to history: observed on the device 2026-12-05 and recorded in #145 and the proposal's Why. (2) A press on a row card reaches the tmdb.full wrapper: shown by the #145 observation (a trailer watched from a row card, with the trailer button added by this wrapper) and torrent-news-row decision 7; the live step 'opened' checks it end to end. (3) Storage.sync registration and the premium gate are cited at the pinned lampa-source sha a89cca21. The unpinned full.js lines in decision 1 support only a rejected alternative. Coordinator reports that the plan stores the matched card.id, which addresses the round-1 advisory on id type.",
+      "result": "ok"
+    },
+    "replaced": {
+      "evidence": "No project-declared input is replaced and no guard is dropped. newsCards keeps its single writer, fetchNews (decision 3). The watched set is extended, not replaced. «Ещё» is unchanged. The console.error on the early exit of patchSourceCards is widened to name the new memory (task 2.1).",
+      "result": "ok"
+    },
+    "catcher": {
+      "evidence": "JS tests run in the pre-commit manual stage (tests/test_plugin_js.py), on the pre-push hook and in agent-process / quality on every head: traced. The live step `tests/live/torrent-news.sh opened` is the only catcher of the device path. It is now Deliver 5.2 (post-archive, no tick, only after user permission): its output goes to a PR comment, and `gh pr ready` followed by `gh pr merge --auto --squash` runs only on green. Task 5.1 opens the PR as a draft without auto-merge, so draft status holds the merge until the catcher has run. The departure from the skill's 'merge --auto right after create' is justified by goal 3 and should be named in the PR report.",
+      "result": "ok"
+    },
+    "length": {
+      "evidence": "MODIFIED 'Открытые фильмы не в ряду' is 108 words; the new 9-word bullet is asserted by 'opened card leaves row', and the rest is asserted by 5 existing tests. ADDED 'Память открытых новинок' is now 92 words, all asserted: tmdb/cub movie remembered when in the answer (leaves row; stays in more, key [3]); tv not remembered; outside answer not remembered; only answer ids kept; no rewrite when unchanged; not before an answer this run; corrupt -> warn and empty memory. The untested sync SHALL NOT was removed; the limitation stays in design.md decision 4 and Non-Goals.",
+      "result": "ok"
+    },
+    "bespoke": {
+      "evidence": "The proposal's '## Standard approach' uses a plugin-owned Lampa.Storage key, the convention this plugin already follows (kp_now_watching_seen, markOpened). It explains why no third-party plugin applies and why the #145 observation rules out core history, and cites sync behaviour from pinned lampa-source. The design follows it. The only added check is the live step tests/live/torrent-news/opened.js, which follows the existing live-step pattern. Decision 6 names the problem it closes (#145) and why hover:enter is copied rather than refactored into lib.js. No new script, gate or dependency.",
+      "result": "ok"
+    }
+  },
+  "scenario_coverage": [
+    {
+      "capability": "kp-main-torrent-news-row",
+      "scenario": "Открытый фильм на приставке",
+      "reason": "Proven only by the live step `tests/live/torrent-news.sh opened` on the Ugoos. tasks.md 5.2 defers it, because the device is in use this session, and runs it after user permission, before `gh pr ready`."
+    }
+  ]
+}
