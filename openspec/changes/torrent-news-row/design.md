@@ -99,8 +99,8 @@
      (`scripts/ci_check.py`): в `_DEVICE_SECRET_PATTERNS` добавляется шаблон `api_key=<значение>`.
      Стандартный инструмент той же работы, detect-secrets, в гейте уже есть, но этот случай не видит:
      `python -m detect_secrets scan` (1.5.0, плагины по умолчанию) на строке `.md`
-     `GET https://api.themoviedb.org/3/search/movie?api_key=0123456789abcdef0123456789abcdef&query=x
-     failed` дал `"results": {}`. Это то же, что docs/quality-gates.md пишет про токен аккаунта в URL.
+     `GET https://api.themoviedb.org/3/search/movie?api_key=0123456789abcdef0123456789abcdef&query=x failed` <!-- secret-ok: пример не-ключа -->
+     дал `"results": {}`. Это то же, что docs/quality-gates.md пишет про токен аккаунта в URL.
 3. **Сервис устроен как `tools/torrent_news.py` по образцу `tools/trailer_service.py`.**
    - `ThreadingHTTPServer` на `127.0.0.1:9119` и поток опроса.
    - Внешние службы спрятаны за `typing.Protocol`: `JacRedFeed.page(time)` и

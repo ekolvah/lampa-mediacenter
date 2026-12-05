@@ -30,7 +30,7 @@
 
 ## 2. JacRed на приставке
 
-- [ ] 2.1 Снапшот `<дата>_jacred-opensync-loopback` по docs/snapshots-convention.md (`init.conf`).
+- [x] 2.1 Снапшот `<дата>_jacred-opensync-loopback` по docs/snapshots-convention.md (`init.conf`).
   До правки повторить проверки design.md, решение 1: в `/proc/net/tcp` у `0x239D` нет установленных
   соединений не с `127.0.0.1`. Поставить `"opensync": true`, `"listenip": "127.0.0.1"`, перезапустить
   JacRed (`start.d/jacred.sh`). Проверка:
@@ -43,22 +43,22 @@
 
 ## 3. Сервис
 
-- [ ] 3.1 `tools/torrent_news.py`: реализации `JacRedFeed`/`TmdbSearch` на `urllib` с таймаутами
+- [x] 3.1 `tools/torrent_news.py`: реализации `JacRedFeed`/`TmdbSearch` на `urllib` с таймаутами
   60 с и 10 с, часы-функция, отбор раздач по их собственным полям, группировка по `name` + `relased`
   внутри и между `Key`, склейка, порядок (решения 3–5). Проверка: тесты `torrent-news-service` по
   критериям, склейке и порядку зелёные.
-- [ ] 3.2 Опрос по курсору со страницами, состояние в памяти: замена фильмов `Key` новой коллекцией,
+- [x] 3.2 Опрос по курсору со страницами, состояние в памяти: замена фильмов `Key` новой коллекцией,
   пересчёт списка и уход из окна после каждого опроса, повтор через 5 минут после сбоя, перехват
   любой ошибки опроса с ERROR (решения 3, 4). Проверка: тесты опроса, окна и ошибок опроса зелёные.
-- [ ] 3.3 Сопоставление с TMDB в два шага с запоминанием и повтором «не найден» через сутки, без URL
+- [x] 3.3 Сопоставление с TMDB в два шага с запоминанием и повтором «не найден» через сутки, без URL
   в логе (решение 2). Проверка: тесты TMDB и «Ключ не в логе» зелёные.
-- [ ] 3.4 `GET /news` на `127.0.0.1:9119` с `Access-Control-Allow-Origin: *` (решение 3), пустой
+- [x] 3.4 `GET /news` на `127.0.0.1:9119` с `Access-Control-Allow-Origin: *` (решение 3), пустой
   список до первого опроса, 404, `stale` в момент ответа (решение 6), проверка ключа при старте (§VI), шапка модуля со ссылкой на
   docs/jacred-on-ugoos.md. Проверка: `python -m pytest tests/test_torrent_news.py`
   зелёный.
-- [ ] 3.5 `tools/start.d/torrent-news.sh` по образцу `trailer-search.sh`: `/usr/bin/python3
+- [x] 3.5 `tools/start.d/torrent-news.sh` по образцу `trailer-search.sh`: `/usr/bin/python3
   /opt/torrent-news/torrent_news.py` через `chroot-start.sh`. Проверка: `bash -n`.
-- [ ] 3.6 `scripts/ci_check.py`: шаблон `api_key=` в `_DEVICE_SECRET_PATTERNS` (решение 2);
+- [x] 3.6 `scripts/ci_check.py`: шаблон `api_key=` в `_DEVICE_SECRET_PATTERNS` (решение 2);
   docs/quality-gates.md: `api_key=` в строке гейта `secrets` (строка 41) и в абзаце о своих шаблонах
   (строка 73). Проверка: `python -m pytest tests/test_ci_check.py` зелёный. Коммит группы.
 

@@ -325,7 +325,7 @@ def test_order_by_best_sid_per_tracker() -> None:
         release("Фильм А", "nnmclub", "2026-11-22", sid=10),
     ]
     b = on_trackers("Фильм Б", "2026-11-25", sid=40)
-    c = on_trackers("Фильм В", "2026-11-01T00:00:01Z", sid=70)
+    c = on_trackers("Фильм В", "2026-11-05T00:00:01Z", sid=70)
     news, *_ = make(page(collection("a", *a), collection("b", *b), collection("c", *c)))
     news.poll()
     assert titles(news) == ["Фильм В", "Фильм Б", "Фильм А"]
