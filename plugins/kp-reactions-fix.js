@@ -337,10 +337,10 @@
     });
   }
 
-  // Память открытых новинок копией. Не массив — предупреждение и пустая память.
+  // Память открытых новинок. Не массив — предупреждение и пустая память.
   function readNewsOpened() {
     var ids = Lampa.Storage.get(NEWS_OPENED_KEY, '[]');
-    if (Array.isArray(ids)) return ids.slice();
+    if (Array.isArray(ids)) return ids;
     console.warn('kp-reactions-fix: ' + NEWS_OPENED_KEY + ' corrupt, starting over', String(JSON.stringify(ids)).slice(0, 200));
     return [];
   }
@@ -355,8 +355,8 @@
     if (!card) return;
     var stored = readNewsOpened();
     var ids = stored.filter(function (id) { return listed[id]; });
-    if (ids.length === stored.length && ids.indexOf(card.id) >= 0) return;
     if (ids.indexOf(card.id) < 0) ids.push(card.id);
+    else if (ids.length === stored.length) return;
     Lampa.Storage.set(NEWS_OPENED_KEY, ids);
   }
 

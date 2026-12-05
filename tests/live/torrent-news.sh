@@ -19,7 +19,8 @@ cd "$(dirname "$0")/../.."
 DIR=tests/live/torrent-news
 source tests/live/lib.sh
 JACRED_LAN=${JACRED_LAN:-http://${UGOOS%:*}:9117/}
-steps=${*:-service lan home more opened}
+all='service lan home more opened'
+steps=${*:-$all}
 
 for s in $steps; do
   case $s in
@@ -48,7 +49,7 @@ for s in $steps; do
       step opened
       ;;
     *)
-      echo "неизвестный шаг: $s (service, lan, home, more, opened)" >&2
+      echo "неизвестный шаг: $s ($all)" >&2
       exit 2
       ;;
   esac

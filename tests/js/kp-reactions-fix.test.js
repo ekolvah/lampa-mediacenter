@@ -263,9 +263,9 @@ function home(over) {
   return c;
 }
 
-// Ряд Главной по заголовку (без добавок « · …»).
-function row(c, title) {
-  return c.home[0].find((part) => part.title.split(' · ')[0] === title);
+// Ряд Главной по заголовку (без добавок « · …»); parts — порция другой сборки (по умолчанию первая).
+function row(c, title, parts = c.home[0]) {
+  return parts.find((part) => part.title.split(' · ')[0] === title);
 }
 
 // Названия карточек ряда.
@@ -2534,15 +2534,14 @@ test('torrent news stale title', () => {
 // --- Память открытых новинок (spec kp-main-torrent-news-row, «Память открытых новинок») ---
 
 // Ряд новинок новой сборки Главной (c.main()).
-const newsRowAgain = (c) => c.main()[0].find((part) => part.title.split(' · ')[0] === NEWS_ROW);
+const newsRowAgain = (c) => row(c, NEWS_ROW, c.main()[0]);
 const openedOf = (c) => plain(c.store[NEWS_OPENED]);
 
 test('torrent news opened card leaves row', () => {
   const c = home({ news: newsOf(25) });
   openSource(c, 'tmdb', { id: 3, method: 'movie' });
-  const ids = recIds(newsRowAgain(c));
-  assert.deepStrictEqual(ids, [1, 2].concat(range(4, 18)));
-  assert.strictEqual(ids[19], 21);
+  // 20 карточек: 1, 2, 4…21.
+  assert.deepStrictEqual(recIds(newsRowAgain(c)), [1, 2].concat(range(4, 18)));
 });
 
 test('torrent news opened card stays in more', () => {
