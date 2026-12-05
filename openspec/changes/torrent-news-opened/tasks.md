@@ -16,13 +16,13 @@
 
 ## 2. Плагин
 
-- [ ] 2.1 `plugins/kp-reactions-fix.js`: `NEWS_OPENED_KEY` и `newsCards` на уровне модуля (решение 3),
+- [x] 2.1 `plugins/kp-reactions-fix.js`: `NEWS_OPENED_KEY` и `newsCards` на уровне модуля (решение 3),
   `readNewsOpened()` с `console.warn` на не массив (решение 5), `markNewsOpened(title)` в обёртке
   `full` рядом с `markOpened` (решения 1, 2): сначала проверки метода, `newsCards` и id в ответе,
   потом чтение ключа; запись только при изменении; `console.error` раннего выхода `patchSourceCards()`
   называет и память открытых новинок. Проверка: тесты памяти зелёные
   (`node --test tests/js/kp-reactions-fix.test.js`).
-- [ ] 2.2 `newsRows()` пропускает id из памяти вдобавок к `isWatched` (delta «Открытые фильмы не в
+- [x] 2.2 `newsRows()` пропускает id из памяти вдобавок к `isWatched` (delta «Открытые фильмы не в
   ряду»); «Ещё» без изменений. Абзац «Новинки на торрентах» шапки плагина: память открытых и ключ.
   Проверка: `node --test tests/js/kp-reactions-fix.test.js` зелёный. Коммит группы.
 

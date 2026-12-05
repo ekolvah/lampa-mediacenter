@@ -31,8 +31,8 @@
   // kp_recs_movie/kp_recs_tv, и Lampa.Recomends.get/page отдают их (spec kp-main-recommendations).
   // «Новинки на торрентах» — фильмы, что за 30 дней вышли на 3+ трекерах в 1080p+, от сервиса
   // tools/torrent_news.py на приставке по локальному JacRed (spec kp-main-torrent-news-row): в ряду 20
-  // ещё не просмотренных (набор просмотренного тот же, что у рекомендаций), в «Ещё» — весь список
-  // по 20. Сервис не ответил — Noty и console.error; список устарел — « · устарел» и console.warn.
+  // ещё не просмотренных (набор просмотренного тот же, что у рекомендаций) и не открытых (память
+  // kp_torrent_news_opened, только на этом устройстве), в «Ещё» — весь список по 20. Сервис не ответил — Noty и console.error; список устарел — « · устарел» и console.warn.
   //
   // DMCA. Ядро кладёт список CUB tmdb.<cub_domain>/blocked в lampa_settings.dcma, и по нему
   // карточки tmdb/cub таких тайтлов не открываются, а поиск их убирает. Плагин делает поле всегда
@@ -126,6 +126,13 @@
   // f — мс появления (0 — не новая), s — сезон сериала или null, l — день последней сборки с ней,
   // t — TMDB-тайтл новой карточки titleKey(), если найден: по нему её снимает открытие карточки tmdb/cub.
   var SEEN_KEY = 'kp_now_watching_seen';
+  // Память открытых новинок: массив id TMDB фильмов последнего ответа сервиса новинок, чьи карточки
+  // tmdb/cub открывали (design.md torrent-news-opened, решения 1, 2).
+  var NEWS_OPENED_KEY = 'kp_torrent_news_opened';
+  // Последний ответ сервиса новинок в этом запуске — карточки TMDB, размеченные source 'tmdb': иначе
+  // карточка откроется источником экрана, KP (design.md torrent-news-row, решение 7). null — ответа
+  // ещё не было. Пишет fetchNews().
+  var newsCards = null;
   var DAY_MS = 24 * 60 * 60 * 1000;
   // Сколько дней карточка стоит в начале ряда и через сколько дней отсутствия её забывают.
   var NEW_DAYS = 5;
@@ -328,6 +335,29 @@
       }
       return changed;
     });
+  }
+
+  // Память открытых новинок копией. Не массив — предупреждение и пустая память.
+  function readNewsOpened() {
+    var ids = Lampa.Storage.get(NEWS_OPENED_KEY, '[]');
+    if (Array.isArray(ids)) return ids.slice();
+    console.warn('kp-reactions-fix: ' + NEWS_OPENED_KEY + ' corrupt, starting over', String(JSON.stringify(ids)).slice(0, 200));
+    return [];
+  }
+
+  // Открыта карточка tmdb/cub (title — { method, id }): фильм из последнего ответа сервиса новинок
+  // запоминается, в памяти остаются только фильмы этого ответа. Ключ пишется, только если изменился.
+  function markNewsOpened(title) {
+    if (title.method !== 'movie' || !newsCards) return;
+    var listed = {};
+    newsCards.forEach(function (card) { listed[card.id] = card; });
+    var card = listed[title.id];
+    if (!card) return;
+    var stored = readNewsOpened();
+    var ids = stored.filter(function (id) { return listed[id]; });
+    if (ids.length === stored.length && ids.indexOf(card.id) >= 0) return;
+    if (ids.indexOf(card.id) < 0) ids.push(card.id);
+    Lampa.Storage.set(NEWS_OPENED_KEY, ids);
   }
 
   // ---- Карточка: реакции, трейлеры, кнопки ----
@@ -540,7 +570,7 @@
       .filter(function (f) { return typeof f[1] !== 'function'; })
       .map(function (f) { return f[0]; });
     if (missing.length) {
-      return console.error('kp-reactions-fix: no trailers for tmdb and cub cards, opening does not clear new mark, missing', missing.join(', '));
+      return console.error('kp-reactions-fix: no trailers for tmdb and cub cards, opening does not clear new mark and is not remembered for torrent news, missing', missing.join(', '));
     }
 
     [tmdb, cub].forEach(function (source) {
@@ -558,6 +588,7 @@
         }
 
         markOpened(titleKey(title));
+        markNewsOpened(title);
         trailerSeason(title, function (last) {
           season = last;
           ready();
@@ -893,9 +924,7 @@
       return rows;
     }
 
-    // Последний ответ сервиса новинок — карточки TMDB, размеченные source 'tmdb': иначе карточка
-    // откроется источником экрана, KP (design.md torrent-news-row, решение 7). Страницы «Ещё» — из него.
-    var newsCards = null;
+    // Запрос сервиса новинок: ответ — в newsCards, из него же страницы «Ещё».
     function fetchNews(ok, fail) {
       var request = new Lampa.Reguest();
       request.timeout(ROWS_TIMEOUT_MS);
@@ -908,7 +937,7 @@
       });
     }
 
-    // Ряд новинок на торрентах: первые REC_PAGE непросмотренных. news — { cards, stale } или причина
+    // Ряд новинок на торрентах: первые REC_PAGE непросмотренных и не открытых. news — { cards, stale } или причина
     // сбоя; incomplete — проход по KP-истории не закончен. Нечего показать — ряда нет.
     function newsRows(news, incomplete) {
       if (typeof news === 'string') {
@@ -917,7 +946,9 @@
         return [];
       }
       var isWatched = watchedSet();
-      var results = news.cards.filter(function (card) { return !isWatched(card.id, false); }).slice(0, REC_PAGE);
+      var opened = {};
+      readNewsOpened().forEach(function (id) { opened[id] = true; });
+      var results = news.cards.filter(function (card) { return !isWatched(card.id, false) && !opened[card.id]; }).slice(0, REC_PAGE);
       if (!results.length) {
         console.warn('kp-reactions-fix: torrent news ' + (news.cards.length ? 'all watched' : 'empty'));
         return [];
