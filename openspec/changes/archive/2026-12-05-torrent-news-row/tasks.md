@@ -119,13 +119,13 @@
 
 ## 7. Verify
 
-- [ ] 7.1 `/simplify`, коммит его правок.
-- [ ] 7.2 `openspec validate --strict --all` и
+- [x] 7.1 `/simplify`, коммит его правок.
+- [x] 7.2 `openspec validate --strict --all` и
   `pre-commit run --hook-stage manual --all-files --show-diff-on-failure`.
 
 ## 8. Deliver
 
-- [ ] 8.1 `agent-process archive_change torrent-news-row`, `gh pr create --title "feat:
+- [x] 8.1 `agent-process archive_change torrent-news-row`, `gh pr create --title "feat:
   torrent-news-row" --body-file <report>`, `gh pr merge <PR> --auto --squash`,
   `agent-process wait_for_pr <PR>`.
 
