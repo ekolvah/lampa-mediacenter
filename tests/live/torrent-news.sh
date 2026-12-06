@@ -4,7 +4,9 @@
 #   service — sync API JacRed и GET /news изнутри chroot (spec torrent-news-service);
 #   lan     — JacRed не отвечает в домашнюю сеть (listenip 127.0.0.1);
 #   home    — ряд в первой порции Главной KP (spec kp-main-torrent-news-row);
-#   more    — 1-я страница «Ещё» = первые 20 ответа сервиса.
+#   more    — 1-я страница «Ещё» = первые 20 ответа сервиса;
+#   opened  — карточка из ряда открыта «ОК» -> её нет в новой сборке ряда, в «Ещё» она на месте
+#             (change torrent-news-opened).
 # Аргументы — шаги по именам, без аргументов — все. Код выхода — итог: JS-шаг бросает исключение ->
 # cdp.py выходит с 1 -> set -e.
 #
@@ -17,7 +19,8 @@ cd "$(dirname "$0")/../.."
 DIR=tests/live/torrent-news
 source tests/live/lib.sh
 JACRED_LAN=${JACRED_LAN:-http://${UGOOS%:*}:9117/}
-steps=${*:-service lan home more}
+all='service lan home more opened'
+steps=${*:-$all}
 
 for s in $steps; do
   case $s in
@@ -41,8 +44,12 @@ for s in $steps; do
       echo "== more: 1-я страница «Ещё»"
       step more
       ;;
+    opened)
+      echo "== opened: открытая карточка уходит из ряда"
+      step opened
+      ;;
     *)
-      echo "неизвестный шаг: $s (service, lan, home, more)" >&2
+      echo "неизвестный шаг: $s ($all)" >&2
       exit 2
       ;;
   esac

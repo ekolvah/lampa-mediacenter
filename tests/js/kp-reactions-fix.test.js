@@ -64,6 +64,7 @@ const plain = (x) => JSON.parse(JSON.stringify(x));
 // Новинки на торрентах (design.md torrent-news-row, решение 7): запросы к http://127.0.0.1:9119/ — в
 // calls.news, ответ — news: объект ответа (каждому запросу своя копия), { status, statusText } — ошибка,
 // 'never' — ответа нет. По умолчанию список пуст.
+// newsOpened — значение kp_torrent_news_opened (design.md torrent-news-opened), по умолчанию ключа нет.
 function load(over) {
   const opts = Object.assign({ genres: GENRES, movie: MOVIE, find: FOUND_MOVIE, search: NO_RESULTS, videos: VIDEOS, reactions: REACTIONS, tv: ONE_SEASON, season: NO_RESULTS, parts: HOME, pages: () => NO_RESULTS, active: null, today: TODAY, jacred: 1, news: { stale: null, results: [] }, open: true, history: [], appready: false, scan: [], recs: [], defer: false, drop: [], bookmarks: [], sync: true }, over);
   const calls = { get: [], tv: [], videos: [], reactions: [], service: [], jacred: [], news: [], warn: [], error: [], noty: [], list: [], done: [], listeners: {}, shown: [], timers: [], late: [], sets: [], routes: [], toggles: [], removes: [], visible: [], styles: [], sync: opts.sync, mains: 0 };
@@ -135,6 +136,7 @@ function load(over) {
   const Listener = { follow(name, fn) { calls.listeners[name] = fn; } };
   const store = { recomends_scan: plain(opts.scan), recomends_list: plain(opts.recs) };
   if (opts.seen !== undefined) store.kp_now_watching_seen = plain(opts.seen);
+  if (opts.newsOpened !== undefined) store.kp_torrent_news_opened = plain(opts.newsOpened);
   if (opts.recsMovie !== undefined) store.kp_recs_movie = plain(opts.recsMovie);
   if (opts.recsTv !== undefined) store.kp_recs_tv = plain(opts.recsTv);
   const changes = [];
@@ -261,9 +263,9 @@ function home(over) {
   return c;
 }
 
-// Ряд Главной по заголовку (без добавок « · …»).
-function row(c, title) {
-  return c.home[0].find((part) => part.title.split(' · ')[0] === title);
+// Ряд Главной по заголовку (без добавок « · …»); parts — порция другой сборки (по умолчанию первая).
+function row(c, title, parts = c.home[0]) {
+  return parts.find((part) => part.title.split(' · ')[0] === title);
 }
 
 // Названия карточек ряда.
@@ -2404,6 +2406,7 @@ const NEWS_ROW = 'Новинки на торрентах';
 const NEWS_URL = 'http://127.0.0.1:9119/news';
 const NEWS_LIST = 'torrent_news';
 const NEWS_LOG = 'kp-reactions-fix: torrent news';
+const NEWS_OPENED = 'kp_torrent_news_opened';
 const newsFilm = (id) => ({ id, title: 'Новинка ' + id, original_title: 'News ' + id, release_date: '2026-11-01' });
 const newsFilms = (n) => Array.from({ length: n }, (_, i) => newsFilm(i + 1));
 const newsOf = (n, stale) => ({ stale: stale || null, results: newsFilms(n) });
@@ -2526,4 +2529,62 @@ test('torrent news stale title', () => {
   const c = home({ news: newsOf(3, 'no JacRed changes for 49 h') });
   assert.strictEqual(row(c, NEWS_ROW).title, NEWS_ROW + ' · устарел');
   assert.ok(newsLogged(c.warn, 'no JacRed changes for 49 h'), JSON.stringify(c.warn));
+});
+
+// --- Память открытых новинок (spec kp-main-torrent-news-row, «Память открытых новинок») ---
+
+// Ряд новинок новой сборки Главной (c.main()).
+const newsRowAgain = (c) => row(c, NEWS_ROW, c.main()[0]);
+const openedOf = (c) => plain(c.store[NEWS_OPENED]);
+
+test('torrent news opened card leaves row', () => {
+  const c = home({ news: newsOf(25) });
+  openSource(c, 'tmdb', { id: 3, method: 'movie' });
+  // 20 карточек: 1, 2, 4…21.
+  assert.deepStrictEqual(recIds(newsRowAgain(c)), [1, 2].concat(range(4, 18)));
+});
+
+test('torrent news opened card stays in more', () => {
+  const c = home({ news: newsOf(25) });
+  openSource(c, 'cub', { id: 3, method: 'movie' });
+  assert.deepStrictEqual(recIds(fullList(c, NEWS_LIST, 1).got[0]), range(1, 20));
+  assert.deepStrictEqual(openedOf(c), [3]);
+});
+
+test('torrent news opened tv not remembered', () => {
+  const c = home({ news: newsOf(5) });
+  openSource(c, 'tmdb', { id: 3, method: 'tv' });
+  assert.deepStrictEqual(recIds(newsRowAgain(c)), range(1, 5));
+  assert.strictEqual(setsOf(c, NEWS_OPENED), 0);
+});
+
+test('torrent news opened film outside list not remembered', () => {
+  const c = home({ news: newsOf(5) });
+  openSource(c, 'tmdb', { id: 999, method: 'movie' });
+  assert.strictEqual(setsOf(c, NEWS_OPENED), 0);
+});
+
+test('torrent news opened memory keeps only listed', () => {
+  const c = home({ newsOpened: [101, 2], news: newsOf(5) });
+  openSource(c, 'tmdb', { id: 4, method: 'movie' });
+  assert.deepStrictEqual(openedOf(c), [2, 4]);
+});
+
+test('torrent news reopen does not write', () => {
+  const c = home({ newsOpened: [2], news: newsOf(5) });
+  openSource(c, 'tmdb', { id: 2, method: 'movie' });
+  assert.strictEqual(setsOf(c, NEWS_OPENED), 0);
+  assert.deepStrictEqual(openedOf(c), [2]);
+});
+
+test('torrent news opened before answer not remembered', () => {
+  const c = load({ open: false, news: newsOf(5) });
+  openSource(c, 'tmdb', { id: 3, method: 'movie' });
+  assert.strictEqual(setsOf(c, NEWS_OPENED), 0);
+});
+
+test('torrent news opened memory corrupt: warn', () => {
+  const c = home({ newsOpened: {}, news: newsOf(5) });
+  assert.deepStrictEqual(recIds(row(c, NEWS_ROW)), range(1, 5));
+  assert.ok(warnedWith(c, NEWS_OPENED), JSON.stringify(c.warn));
 });
