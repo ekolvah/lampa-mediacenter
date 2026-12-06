@@ -16,31 +16,31 @@
 
 ## 2. Память и правило
 
-- [ ] 2.1 `plugins/kp-reactions-fix.js`: `OPENED_KEY`; `readOpened()` из `readNewsOpened()` —
+- [x] 2.1 `plugins/kp-reactions-fix.js`: `OPENED_KEY`; `readOpened()` из `readNewsOpened()` —
   чтение ключа без кэша, `console.warn` на не массив; `rememberOpened(ids)` — добавить
   новые id в конец, лимит 600, `Storage.set` только при изменении, `console.warn` с именем ошибки
   на сбой, как в `mergeRecs()` (решение 1). Проверка: тесты «Память открытых фильмов» зелёные
   (`node --test tests/js/kp-reactions-fix.test.js`).
-- [ ] 2.2 Запись: обёртка `KP.full` — в колбэке `resolveTitle()`, только `!isTvCard`; обёртка `full`
+- [x] 2.2 Запись: обёртка `KP.full` — в колбэке `resolveTitle()`, только `!isTvCard`; обёртка `full`
   `tmdb`/`cub` — в `ready()` на месте `markNewsOpened()`, метод `movie` (решение 2). Проверка: тот же
   прогон.
-- [ ] 2.3 Перенос `kp_torrent_news_opened` при запуске и удаление ключа; удалить `NEWS_OPENED_KEY`,
+- [x] 2.3 Перенос `kp_torrent_news_opened` при запуске и удаление ключа; удалить `NEWS_OPENED_KEY`,
   `readNewsOpened()`, `markNewsOpened()` (`newsCards` остаётся), поправить текст `console.error` в
   `patchSourceCards()` (решение 6). Проверка: тесты «Перенос памяти
   новинок» зелёные.
-- [ ] 2.4 `watchedSet()` расширен до правила «Скрытый фильм»: id `KP` и `imdb_id` истории, память
+- [x] 2.4 `watchedSet()` расширен до правила «Скрытый фильм»: id `KP` и `imdb_id` истории, память
   открытых; сериалы не скрываются (решение 3). Проверка: тесты «Скрытый фильм» зелёные. Коммит
   группы.
 
 ## 3. Ряды
 
-- [ ] 3.1 Набор строится один раз на сборку после ожидания прохода по KP-истории и идёт с `shown` в `mainPortion()`/`loadRows()`,
+- [x] 3.1 Набор строится один раз на сборку после ожидания прохода по KP-истории и идёт с `shown` в `mainPortion()`/`loadRows()`,
   `newsRows()`, `recsRow()`; `admit(card)` в местах сборки: «Сейчас смотрят фильмы» после
   `orderByNovelty()` без новых запросов, рекомендации фильмов до `shuffle().slice(0, 40)`, новинки
   на торрентах вместо старой памяти; пустой ряд отбрасывается один раз с `console.warn` (решения 3–5).
   Шапка плагина — абзацы «Новинки на торрентах» и про память открытых. Проверка: тесты
   `now-watching-new-releases`, `kp-main-recommendations`, `kp-main-torrent-news-row` зелёные.
-- [ ] 3.2 `loadRows()`: ряды `type=FILM` — добор следующей страницы через `fetchPage()` под тем же
+- [x] 3.2 `loadRows()`: ряды `type=FILM` — добор следующей страницы через `fetchPage()` под тем же
   `wait.pending`, на последней странице без добора, ошибка или таймаут → `console.warn` (решение 4).
   Проверка: весь `node --test tests/js/kp-reactions-fix.test.js` зелёный. Коммит группы.
 

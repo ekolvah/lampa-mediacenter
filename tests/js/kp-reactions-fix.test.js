@@ -2697,10 +2697,12 @@ test('now watching hides opened film', () => {
   const fifth = Object.assign(film('Пятый', '2026'), { id: 'KP_5' });
   const c = homeWith({ movies: [AVATAR, fifth, ZOOTOPIA] });
   assert.deepStrictEqual(names(row(c, MOVIES_ROW)), [AVATAR.title, fifth.title, ZOOTOPIA.title]);
+  const pages = (list) => list.filter((l) => l.url === MOVIES_URL).map((l) => l.page);
+  const before = pages(c.list);
   openKp(c, 'KP_5');
   const from = c.list.length;
   assert.deepStrictEqual(names(row(c, MOVIES_ROW, c.main()[0])), [AVATAR.title, ZOOTOPIA.title]);
-  assert.deepStrictEqual(c.list.slice(from).filter((l) => l.url === MOVIES_URL).map((l) => l.page), [1, 2, 3, 4, 5]);
+  assert.deepStrictEqual(pages(c.list.slice(from)), before);
   assert.ok(names(fullList(c, MOVIES_URL, 1).got[0]).includes(fifth.title));
 });
 
