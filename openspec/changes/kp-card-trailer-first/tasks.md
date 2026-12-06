@@ -21,7 +21,7 @@
 
 ## 3. Живая проверка от «Трейлер» (решение 2)
 
-- [ ] 3.1 `tests/live/kp-trailers/lib.js`, `openCard`: ждёт фокус на `.button--kp-trailer`, текст
+- [x] 3.1 `tests/live/kp-trailers/lib.js`, `openCard`: ждёт фокус на `.button--kp-trailer`, текст
   ошибки и комментарий — «Трейлер». `tests/live/kp-trailers.sh`: `play_trailer_button` — только OK и
   `trailer_plays`, шаг `button-focus` и файл `tests/live/kp-trailers/button-focus.js` удалить (фокус
   проверил `openCard`); комментарии `play_first_trailer`, `play_trailer_button` и блока «Зверь» —
