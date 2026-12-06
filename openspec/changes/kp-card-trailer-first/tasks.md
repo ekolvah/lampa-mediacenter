@@ -5,11 +5,11 @@
 
 ## 1. RED
 
-- [ ] 1.1 `tests/js/kp-reactions-fix.test.js`: `trailer after torrent` → `trailer first, torrent
+- [x] 1.1 `tests/js/kp-reactions-fix.test.js`: `trailer after torrent` → `trailer first, torrent
   after` (`after[0]` — «Трейлер», `after[1]` — «Торренты»); `torrent button first, opens torrents`
   → `torrent button opens torrents` (кнопка через `c.button`, не `after[0]`); в `no button without
   trailers` — одна кнопка, «Торренты».
-- [ ] 1.2 `agent-process check_red tests/test_plugin_js.py::test_plugin_js`, коммит RED.
+- [x] 1.2 `agent-process check_red tests/test_plugin_js.py::test_plugin_js`, коммит RED.
 
 ## 2. Порядок кнопок (решение 1)
 
