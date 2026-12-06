@@ -1,0 +1,41 @@
+{
+  "verdict": "approve",
+  "round": 3,
+  "reviewer": "architect-reviewer",
+  "reasoning": "The round-2 finding is answered without editing change 147. tasks.md 5.3 now waits until origin/main holds both this PR and 147 (or 147 is closed unmerged). Because 147's only pin, its tasks 6.2, precedes its merge, 5.3 is the last pin in every merge order, and it carries 5.2's conditions. design.md Risks names the final pin per order and accepts the temporary window in order 150→147.",
+  "classes": {
+    "simpler": {
+      "evidence": "Unchanged since round 1. design.md Decision 1 swaps the two elements of the array at plugins/kp-reactions-fix.js:561, and filter(Boolean) already keeps «Торренты» first when there are no trailers. A configurable order is rejected as speculative (§VII). Decision 2 deletes button-focus.js rather than adding a step.",
+      "result": "ok"
+    },
+    "map": {
+      "evidence": "tasks.md '## Scenario → test map' covers all 4 card-buttons and all 18 kp-card-trailers scenarios of the deltas. Each one has a JS test name (anchors confirmed at tests/js/kp-reactions-fix.test.js:866, 910, 918 and 924) or a named block or step of tests/live/kp-trailers.sh. The live entries run in 5.2, before `gh pr ready`.",
+      "result": "ok"
+    },
+    "red": {
+      "evidence": "Task 1.1 rewrites 'trailer after torrent' (test.js:910) as 'trailer first, torrent after'. That test fails against the current order [torrentButton, trailerButton] at kp-reactions-fix.js:561. Task 1.2 runs check_red and commits RED before Group 2.",
+      "result": "ok"
+    },
+    "platform": {
+      "evidence": "The plan rests on one engine behaviour: focus lands on the first button of the row after the card opens and after returning from SmartTube. That was observed in the recorded 'OK: kp-trailers' run of change kp-trailer-no-title-stable-card, task 3.1 (proposal.md Why). openCard waits for focus on .button--kp-trailer in 5.2, so the behaviour is observed again before `gh pr ready`.",
+      "result": "ok"
+    },
+    "replaced": {
+      "evidence": "Dropped guard: the button-focus step and its file. design.md Decision 2 replaces it with openCard's focus check and torrents-open after the return from SmartTube. Non-Goals records the remote case for a card without trailers, which no live check covers, and the unit test that catches it. No input is replaced.",
+      "result": "ok"
+    },
+    "catcher": {
+      "evidence": "Traced both merge orders against change 147 as it stands in worktree kp-main-hide-opened-movies. 147's tasks.md 6.2 is its only pin: it pins the 147 branch sha before `gh pr ready`, and 147 has no post-merge pin. Every 147 pin therefore happens before 147 merges. Order 147→150: 5.2 rebases on origin/main, so the branch pin contains 147. After 150 merges, 5.3 pins the origin/main sha, which contains both. Order 150→147: 147's branch pin drops «Трейлер» first, a window design.md Risks accepts explicitly. 5.3 does not run until 147 has merged, then pins origin/main with both. The same holds if 147's live check runs after 150's 5.2. Closed unmerged: 5.3 pins origin/main with 150 only. 5.3 now requires 5.2's conditions: the user's permission, nothing playing on the device, no 147 live check running. A green kp-trailers.sh then confirms the final state, following the 'pin-main' snapshot precedent (snapshots/2026-11-27_kp-reactions-fix-pin-main-*). Note for the implementer, not a finding: unlike 5.2, 5.3 does not list the CLAUDE.md restart and screencap after kp-trailers.sh. CLAUDE.md is loaded every session, so that rule still applies.",
+      "result": "ok"
+    },
+    "length": {
+      "evidence": "Spec text is unchanged since round 2. This round edits only tasks.md 5.3, design.md Risks and Migration Plan, and none of these adds a requirement or scenario sentence. The round-1 counts still hold, for example 'сразу после «Трейлер», а без «Трейлера» — первой' (7 words). 'trailer first, torrent after' and the augmented 'no button without trailers' assert all of it.",
+      "result": "ok"
+    },
+    "bespoke": {
+      "evidence": "design.md '## Standard approach' says 'none found', and the search behind it is convincing. Lampa has no focus or priority parameter for this, and the engine's full_btn_priority puts a clone of the engine button in front, which was already rejected (docs/lampa-config-review.md). That leaves DOM order. The plan adds no script or check: the rebase and pins in 5.2 and 5.3 are one-off delivery steps that follow the now-watching-new-first 8.2 precedent.",
+      "result": "ok"
+    }
+  },
+  "scenario_coverage": []
+}

@@ -520,7 +520,8 @@
     });
   }
 
-  // «Трейлер» запускает первый ролик списка «Трейлеры» с одного нажатия (spec kp-card-trailers).
+  // «Трейлер» — первая кнопка (под фокусом пульта после открытия карточки), запускает первый ролик
+  // списка «Трейлеры» с одного нажатия (spec kp-card-trailers).
   // Список собирает и ролик запускает сам движок: обработчик .view--trailer синхронно зовёт
   // Lampa.Select.show, кнопка на этот вызов его перехватывает.
   function trailerButton(body, name) {
@@ -545,7 +546,7 @@
     });
   }
 
-  // «Торренты» и «Трейлер» встают на место «Смотреть», а он уходит в меню «…» (spec card-buttons).
+  // «Трейлер» и «Торренты» встают на место «Смотреть», а он уходит в меню «…» (spec card-buttons).
   // «Смотреть» удаляется из DOM, а не скрывается: onGroupButtons движка снимает с него hide
   // при каждом возврате в карточку.
   function onFull(e) {
@@ -558,7 +559,7 @@
     var name = movie.title || movie.name || '';
     var play = e.body.find('.button--play');
     if (!play.length) return console.warn('kp-reactions-fix: no play button, no card buttons', name);
-    var buttons = [torrentButton(e.body), trailerButton(e.body, name)].filter(Boolean);
+    var buttons = [trailerButton(e.body, name), torrentButton(e.body)].filter(Boolean);
     play.after(buttons).remove();
   }
 
