@@ -13,10 +13,10 @@
 
 ## 2. Порядок кнопок (решение 1)
 
-- [ ] 2.1 `plugins/kp-reactions-fix.js`, `onFull`: `[trailerButton(e.body, name),
+- [x] 2.1 `plugins/kp-reactions-fix.js`, `onFull`: `[trailerButton(e.body, name),
   torrentButton(e.body)]`; комментарий `trailerButton` («Трейлер» первая). Проверка:
   `node --test tests/js/kp-reactions-fix.test.js` зелёный.
-- [ ] 2.2 `docs/lampa-config-review.md`, строка `kp-reactions-fix.js`: «Трейлер» первая, «Торренты»
+- [x] 2.2 `docs/lampa-config-review.md`, строка `kp-reactions-fix.js`: «Трейлер» первая, «Торренты»
   за ней, без «Трейлера» — первые. Коммит группы.
 
 ## 3. Живая проверка от «Трейлер» (решение 2)
