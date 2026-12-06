@@ -354,11 +354,15 @@
   }
   function readOpened() { return readIds(OPENED_KEY, 'starting over'); }
 
-  // Последние OPENED_LIMIT id — в память. Сбой записи — предупреждение: фильм просто не скрыт.
-  function writeOpened(ids) {
+  // Последние OPENED_LIMIT id — в память. Сбой записи — предупреждение (note — дописка к нему): фильм
+  // просто не скрыт. Возвращает, записано ли.
+  function writeOpened(ids, note) {
+    var saved = true;
     Lampa.Storage.set(OPENED_KEY, ids.slice(-OPENED_LIMIT), false, function (e) {
-      console.warn('kp-reactions-fix: ' + OPENED_KEY + ' not saved', e && e.name);
+      saved = false;
+      console.warn('kp-reactions-fix: ' + OPENED_KEY + ' not saved' + (note || ''), e && e.name);
     });
+    return saved;
   }
 
   // Открыт фильм: его новые id встают в конец памяти, пустые и уже записанные пропускаются.
@@ -368,10 +372,12 @@
     if (fresh.length) writeOpened(stored.concat(fresh));
   }
 
-  // Перенос прежней памяти открытых новинок: её id встают в начало памяти, ключ удаляется.
+  // Перенос прежней памяти открытых новинок: её id встают в начало памяти, ключ удаляется. Не
+  // записалось — ключ остаётся до следующего запуска.
   function migrateNewsOpened() {
     var old = readIds(NEWS_OPENED_KEY, 'dropped');
-    if (old.length) writeOpened(old.concat(readOpened().filter(function (id) { return old.indexOf(id) < 0; })));
+    var merged = old.concat(readOpened().filter(function (id) { return old.indexOf(id) < 0; }));
+    if (old.length && !writeOpened(merged, ', ' + NEWS_OPENED_KEY + ' kept')) return;
     window.localStorage.removeItem(NEWS_OPENED_KEY);
   }
 

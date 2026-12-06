@@ -93,6 +93,7 @@
 | kp-main-opened-movies | Память не записана | «opened memory not saved warns» |
 | kp-main-opened-movies | Ключ перенесён | «news opened key migrated» |
 | kp-main-opened-movies | Испорченный старый ключ | «news opened key corrupt: warn, removed» |
+| kp-main-opened-movies | Перенос не записан | «news opened key not saved: kept, warn» |
 | kp-main-opened-movies | Открыт в tmdb — скрыт в KP | «opened in tmdb hides kp card» |
 | kp-main-opened-movies | Открыт в KP — скрыт в tmdb | «opened in kp hides tmdb card» |
 | kp-main-opened-movies | Просмотрен — скрыт | «history hides kp card by imdb» |

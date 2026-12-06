@@ -2644,6 +2644,12 @@ test('news opened key corrupt: warn, removed', () => {
   assert.ok(warnedWith(c, 'kp-reactions-fix:', NEWS_OPENED), JSON.stringify(c.warn));
 });
 
+test('news opened key not saved: kept, warn', () => {
+  const c = load({ open: false, newsOpened: [2, 4], opened: [4], quota: [OPENED] });
+  assert.deepStrictEqual(c.store[NEWS_OPENED], [2, 4]);
+  assert.ok(warnedWith(c, 'kp-reactions-fix:', OPENED, NEWS_OPENED, 'QuotaExceededError'), JSON.stringify(c.warn));
+});
+
 // --- Скрытый фильм (spec kp-main-opened-movies) ---
 
 const TOP = NEW_ROWS[0].title;
