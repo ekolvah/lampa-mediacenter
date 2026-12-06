@@ -31,13 +31,13 @@
 
 ## 4. Verify
 
-- [ ] 4.1 `/simplify`, коммит его правок.
-- [ ] 4.2 `openspec validate --strict --all`.
-- [ ] 4.3 `pre-commit run --hook-stage manual --all-files --show-diff-on-failure`.
+- [x] 4.1 `/simplify`, коммит его правок.
+- [x] 4.2 `openspec validate --strict --all`.
+- [x] 4.3 `pre-commit run --hook-stage manual --all-files --show-diff-on-failure`.
 
 ## 5. Deliver
 
-- [ ] 5.1 `agent-process archive_change kp-card-trailer-first`, `gh pr create --draft --title
+- [x] 5.1 `agent-process archive_change kp-card-trailer-first`, `gh pr create --draft --title
   "feat: kp-card-trailer-first" --body-file <отчёт>` (issue простой ссылкой; живая проверка в теле —
   ожидает разрешения пользователя), `agent-process wait_for_pr <PR>`.
 - [ ] 5.2 После архива, без отметки в репозитории. Только после разрешения пользователя, когда на
