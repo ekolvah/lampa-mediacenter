@@ -3,7 +3,8 @@
 # kp-card-trailers, design.md решение 9; change kp-trailers-ru-youtube — русский трейлер
 # сервиса 127.0.0.1:9118; change trailers-external-player — трейлер играет SmartTube;
 # change card-trailers-any-source — русский трейлер карточки tmdb; change kp-trailer-without-title —
-# KP-карточка без TMDB-тайтла; change kp-trailer-no-title-stable-card — её пример из старых сериалов).
+# KP-карточка без TMDB-тайтла; change kp-trailer-no-title-stable-card — её пример из старых сериалов;
+# change kp-card-trailer-first — «Трейлер» первая кнопка, нажатия считаются от неё).
 # Код выхода — итог: JS-шаг бросает исключение -> cdp.py выходит с 1, ui.py не туда -> 1,
 # trailer_plays не дождался -> 1 -> set -e.
 #
@@ -50,7 +51,7 @@ trailer_plays() {
   step playing
 }
 
-# Пультом «…» -> «Смотреть» -> «Трейлеры» -> первый трейлер. Фокус на «Торренты»; вправо «Трейлер»,
+# Пультом «…» -> «Смотреть» -> «Трейлеры» -> первый трейлер. Фокус на «Трейлер»; вправо «Торренты»,
 # «Избранное», «Реакции», «…» («Подписаться» скрыта); первый пункт «Еще» — «Смотреть» (spec
 # card-buttons). Число нажатий проверяет menu-focus.
 play_first_trailer() {
@@ -61,10 +62,8 @@ play_first_trailer() {
   trailer_plays
 }
 
-# Карточка открыта, фокус на «Торренты»; пультом «Трейлер», играет он (или window.__kpRuTrailer).
+# Карточка открыта, фокус на «Трейлер» (проверил openCard); OK — играет он (или window.__kpRuTrailer).
 play_trailer_button() {
-  python tools/ui.py --keys "DPAD_RIGHT"
-  step button-focus
   python tools/ui.py --keys "DPAD_CENTER"
   trailer_plays
 }
@@ -74,15 +73,16 @@ step open-card-no-imdb
 play_trailer_button
 
 echo "== «Зверь»: тот же ролик через «…» -> «Смотреть» -> «Трейлеры»"
-# После возврата из SmartTube Lampa сама ставит фокус на «Торренты»; не так — упадёт menu-focus.
+# После возврата из SmartTube Lampa сама ставит фокус на «Трейлер»; не так — упадёт menu-focus.
 play_first_trailer
 
-echo "== «1+1» (с imdb_id): «Торренты» открывают список торрентов, кнопка «Трейлер» играет трейлер"
+echo "== «1+1» (с imdb_id): кнопка «Трейлер» играет трейлер, «Торренты» открывают список торрентов"
 step open-card
-python tools/ui.py --keys "DPAD_CENTER"
+play_trailer_button
+# После возврата из SmartTube фокус снова на «Трейлер»; вправо — «Торренты».
+python tools/ui.py --keys "DPAD_RIGHT,DPAD_CENTER"
 step torrents-open
 python tools/ui.py --keys "BACK"
-play_trailer_button
 
 echo "== «Джентльмены» (сериал, вышло 2 сезона): кнопка «Трейлер» играет трейлер 2-го сезона"
 step open-card-season

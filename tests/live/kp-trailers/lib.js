@@ -50,9 +50,9 @@ async function serviceFirst(params, full) {
   return first;
 }
 
-// Открыть карточку (params — kpCard или sourceCard), дождаться в ней кнопки «Трейлеры» и фокуса пульта на «Торренты».
-// «Торренты» — первая кнопка строки (plugins/kp-reactions-fix.js, spec card-buttons): нет фокуса
-// на ней — движок сменил .view--torrent или кнопок плагина нет.
+// Открыть карточку (params — kpCard или sourceCard), дождаться в ней кнопки «Трейлеры» и фокуса пульта на «Трейлер».
+// «Трейлер» — первая кнопка строки (plugins/kp-reactions-fix.js, spec kp-card-trailers): нет фокуса
+// на ней — движок сменил .view--trailer или кнопок плагина нет.
 // Сбрасывает ролик сервиса прошлой карточки (Activity.push страницу не перезагружает): шаг,
 // которому нужен window.__kpRuTrailer, задаёт его после openCard.
 // Открытую карточку запоминает в window.__kpCard (её сверяет torrents-open.js).
@@ -66,6 +66,6 @@ async function openCard(params) {
   Live.check(shown, 'в карточке ' + params.source + ' ' + params.id + ' нет кнопки «Трейлеры» (.view--trailer)');
   // В full-start-new «Трейлеры» живут в скрытом контейнере и открываются меню «Смотреть»; ui.py в
   // kp-trailers.sh считает нажатия от первой кнопки, поэтому важен фокус, а не видимость кнопки.
-  var torrent = await Live.waitFor(function () { return document.querySelector('.full-start__button.button--kp-torrent.focus'); }, 5000);
-  Live.check(torrent, 'фокус не на «Торренты»: ' + ((document.querySelector('.focus') || {}).className));
+  var trailer = await Live.waitFor(function () { return document.querySelector('.full-start__button.button--kp-trailer.focus'); }, 5000);
+  Live.check(trailer, 'фокус не на «Трейлер»: ' + ((document.querySelector('.focus') || {}).className));
 }

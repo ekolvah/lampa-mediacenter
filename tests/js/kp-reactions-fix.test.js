@@ -872,11 +872,12 @@ function assertButton(el, cls, text, sprite) {
   for (const part of [cls, text, '#sprite-' + sprite]) assert.ok(el.html.includes(part), el.html);
 }
 
-test('torrent button first, opens torrents', () => {
+test('torrent button opens torrents', () => {
   const c = openCard();
-  assertButton(c.after[0], 'button--kp-torrent', 'Торренты', 'torrent');
+  const torrent = c.button('button--kp-torrent');
+  assertButton(torrent, 'button--kp-torrent', 'Торренты', 'torrent');
   assert.deepStrictEqual(c.torrent, []);
-  c.after[0].handlers['hover:enter']();
+  torrent.handlers['hover:enter']();
   assert.deepStrictEqual(c.torrent, ['hover:enter']);
   assert.strictEqual(c.warn.length, 0);
 });
@@ -916,11 +917,11 @@ test('no play button, warning', () => {
 
 // --- Кнопка «Трейлер» (spec kp-card-trailers) ---
 
-test('trailer after torrent', () => {
+test('trailer first, torrent after', () => {
   const c = openCard();
   assert.strictEqual(c.after.length, 2);
-  assert.ok(c.after[0].html.includes('button--kp-torrent'), c.after[0].html);
-  assertButton(c.after[1], 'button--kp-trailer', 'Трейлер', 'trailer');
+  assertButton(c.after[0], 'button--kp-trailer', 'Трейлер', 'trailer');
+  assert.ok(c.after[1].html.includes('button--kp-torrent'), c.after[1].html);
   assert.strictEqual(c.warn.length, 0);
 });
 
@@ -933,6 +934,8 @@ test('trailer first without torrents', () => {
 test('no button without trailers', () => {
   const c = openCard({ trailers: false });
   assert.strictEqual(c.button('button--kp-trailer'), undefined);
+  assert.strictEqual(c.after.length, 1);
+  assert.ok(c.after[0].html.includes('button--kp-torrent'), c.after[0].html);
   assert.strictEqual(c.warn.length, 0);
 });
 
