@@ -64,7 +64,10 @@ const plain = (x) => JSON.parse(JSON.stringify(x));
 // Новинки на торрентах (design.md torrent-news-row, решение 7): запросы к http://127.0.0.1:9119/ — в
 // calls.news, ответ — news: объект ответа (каждому запросу своя копия), { status, statusText } — ошибка,
 // 'never' — ответа нет. По умолчанию список пуст.
-// newsOpened — значение kp_torrent_news_opened (design.md torrent-news-opened), по умолчанию ключа нет.
+// Память открытых фильмов (design.md kp-main-hide-opened-movies): opened — значение kp_opened_movies,
+// newsOpened — старого ключа kp_torrent_news_opened (перенос при запуске), по умолчанию ключей нет;
+// localStorage.removeItem удаляет ключ из того же хранилища. fullError — full KP и источников ядра
+// отвечает ошибкой. full источника ядра отдаёт imdb_id из params, если он там есть, иначе из movie.
 function load(over) {
   const opts = Object.assign({ genres: GENRES, movie: MOVIE, find: FOUND_MOVIE, search: NO_RESULTS, videos: VIDEOS, reactions: REACTIONS, tv: ONE_SEASON, season: NO_RESULTS, parts: HOME, pages: () => NO_RESULTS, active: null, today: TODAY, jacred: 1, news: { stale: null, results: [] }, open: true, history: [], appready: false, scan: [], recs: [], defer: false, drop: [], bookmarks: [], sync: true }, over);
   const calls = { get: [], tv: [], videos: [], reactions: [], service: [], jacred: [], news: [], warn: [], error: [], noty: [], list: [], done: [], listeners: {}, shown: [], timers: [], late: [], sets: [], routes: [], toggles: [], removes: [], visible: [], styles: [], sync: opts.sync, mains: 0 };
@@ -91,7 +94,7 @@ function load(over) {
   const answer = (a, key) => (typeof a === 'function' ? a(key) : a);
   const reply = (a, ok, err) => { if (a === 'error') err(); else if (a !== 'never') ok(a); };
   const KP = {
-    full(params, ok) { ok({ movie: opts.movie }); },
+    full(params, ok, err) { if (opts.fullError) err(); else ok({ movie: opts.movie }); },
     main() { calls.mains++; },
     list(params, ok, err) {
       calls.list.push(plain(params));
@@ -101,7 +104,11 @@ function load(over) {
     menu(params, ok) { if (opts.genres !== 'never') ok(plain(opts.genres)); },
   };
   // full источника ядра: ответ уже несёт видео и реакции источника.
-  const sourceFull = (params, ok) => ok({ movie: opts.movie, videos: opts.videos, reactions: opts.reactions });
+  const sourceFull = (params, ok, err) => {
+    if (opts.fullError) return err();
+    const movie = 'imdb_id' in params ? Object.assign({}, opts.movie, { imdb_id: params.imdb_id }) : opts.movie;
+    ok({ movie, videos: opts.videos, reactions: opts.reactions });
+  };
   const tmdb = {
     full: sourceFull,
     get(url, params, ok, err, cache) {
@@ -137,6 +144,7 @@ function load(over) {
   const store = { recomends_scan: plain(opts.scan), recomends_list: plain(opts.recs) };
   if (opts.seen !== undefined) store.kp_now_watching_seen = plain(opts.seen);
   if (opts.newsOpened !== undefined) store.kp_torrent_news_opened = plain(opts.newsOpened);
+  if (opts.opened !== undefined) store.kp_opened_movies = plain(opts.opened);
   if (opts.recsMovie !== undefined) store.kp_recs_movie = plain(opts.recsMovie);
   if (opts.recsTv !== undefined) store.kp_recs_tv = plain(opts.recsTv);
   const changes = [];
@@ -206,6 +214,7 @@ function load(over) {
     Lampa: { Api: { sources: { KP, tmdb, cub } }, Reguest, Select, Listener, Storage, Favorite, Account, Noty, Activity, Recomends, Router, Arrays, Lang, Maker },
     Math: Object.assign(Object.create(Math), { random: () => (randoms.length ? randoms.shift() : 0) }),
     document,
+    localStorage: { removeItem(name) { delete store[name]; } },
     appready: opts.appready,
     $: element,
     Date: FakeDate,
@@ -2531,60 +2540,242 @@ test('torrent news stale title', () => {
   assert.ok(newsLogged(c.warn, 'no JacRed changes for 49 h'), JSON.stringify(c.warn));
 });
 
-// --- Память открытых новинок (spec kp-main-torrent-news-row, «Память открытых новинок») ---
+// --- Открытая карточка уходит из ряда новинок (spec kp-main-torrent-news-row) ---
 
 // Ряд новинок новой сборки Главной (c.main()).
 const newsRowAgain = (c) => row(c, NEWS_ROW, c.main()[0]);
-const openedOf = (c) => plain(c.store[NEWS_OPENED]);
 
 test('torrent news opened card leaves row', () => {
   const c = home({ news: newsOf(25) });
   openSource(c, 'tmdb', { id: 3, method: 'movie' });
   // 20 карточек: 1, 2, 4…21.
   assert.deepStrictEqual(recIds(newsRowAgain(c)), [1, 2].concat(range(4, 18)));
-});
-
-test('torrent news opened card stays in more', () => {
-  const c = home({ news: newsOf(25) });
-  openSource(c, 'cub', { id: 3, method: 'movie' });
   assert.deepStrictEqual(recIds(fullList(c, NEWS_LIST, 1).got[0]), range(1, 20));
-  assert.deepStrictEqual(openedOf(c), [3]);
 });
 
-test('torrent news opened tv not remembered', () => {
-  const c = home({ news: newsOf(5) });
-  openSource(c, 'tmdb', { id: 3, method: 'tv' });
-  assert.deepStrictEqual(recIds(newsRowAgain(c)), range(1, 5));
-  assert.strictEqual(setsOf(c, NEWS_OPENED), 0);
+// --- Память открытых фильмов (spec kp-main-opened-movies) ---
+
+const OPENED = 'kp_opened_movies';
+const openedOf = (c) => plain(c.store[OPENED]);
+const withImdb = (card, imdb) => Object.assign({}, card, { imdb_id: imdb });
+const FOUND_550 = { movie_results: [{ id: 550 }], tv_results: [] };
+
+// Карточка KP открыта: движок зовёт KP.full с id и card, как full-активность ядра. Результат — в c.done.
+function openKp(c, id) {
+  c.ctx.Lampa.Api.sources.KP.full({ id, method: 'movie', card: { id, source: 'KP' } }, (result) => c.done.push(result), () => {});
+}
+
+test('opened kp film remembered', () => {
+  const c = load({ open: false, movie: withImdb(MOVIE, 'tt1'), find: FOUND_550 });
+  openKp(c, 'KP_1');
+  assert.deepStrictEqual(openedOf(c), ['KP_1', 'tt1', 550]);
+  assert.strictEqual(c.done.length, 1);
 });
 
-test('torrent news opened film outside list not remembered', () => {
-  const c = home({ news: newsOf(5) });
-  openSource(c, 'tmdb', { id: 999, method: 'movie' });
-  assert.strictEqual(setsOf(c, NEWS_OPENED), 0);
+test('opened tmdb film remembered', () => {
+  for (const source of ['tmdb', 'cub']) {
+    const c = load({ open: false });
+    openSource(c, source, { id: 550, method: 'movie', imdb_id: 'tt1' });
+    assert.deepStrictEqual(openedOf(c), [550, 'tt1'], source);
+    assert.strictEqual(c.done.length, 1, source);
+  }
 });
 
-test('torrent news opened memory keeps only listed', () => {
-  const c = home({ newsOpened: [101, 2], news: newsOf(5) });
-  openSource(c, 'tmdb', { id: 4, method: 'movie' });
-  assert.deepStrictEqual(openedOf(c), [2, 4]);
+test('opened same film again: no write', () => {
+  const c = load({ open: false, opened: [550, 'tt1'] });
+  openSource(c, 'tmdb', { id: 550, method: 'movie', imdb_id: 'tt1' });
+  assert.strictEqual(setsOf(c, OPENED), 0);
+  assert.deepStrictEqual(openedOf(c), [550, 'tt1']);
 });
 
-test('torrent news reopen does not write', () => {
-  const c = home({ newsOpened: [2], news: newsOf(5) });
-  openSource(c, 'tmdb', { id: 2, method: 'movie' });
-  assert.strictEqual(setsOf(c, NEWS_OPENED), 0);
-  assert.deepStrictEqual(openedOf(c), [2]);
+test('opened kp film without imdb and title', () => {
+  const c = load({ open: false, movie: BEAST, search: NO_RESULTS });
+  openKp(c, 'KP_2');
+  assert.deepStrictEqual(openedOf(c), ['KP_2']);
 });
 
-test('torrent news opened before answer not remembered', () => {
-  const c = load({ open: false, news: newsOf(5) });
-  openSource(c, 'tmdb', { id: 3, method: 'movie' });
-  assert.strictEqual(setsOf(c, NEWS_OPENED), 0);
+test('opened tv not remembered', () => {
+  const c = load(GENT_CARD);
+  openSource(c, 'tmdb', { id: 3, method: 'tv', imdb_id: 'tt3' });
+  assert.strictEqual(c.done.length, 2);
+  assert.strictEqual(setsOf(c, OPENED), 0);
 });
 
-test('torrent news opened memory corrupt: warn', () => {
-  const c = home({ newsOpened: {}, news: newsOf(5) });
+test('opened full error not remembered', () => {
+  const c = load({ open: false, fullError: true });
+  openSource(c, 'tmdb', { id: 550, method: 'movie', imdb_id: 'tt1' });
+  openKp(c, 'KP_1');
+  assert.strictEqual(setsOf(c, OPENED), 0);
+});
+
+test('opened memory capped at 600', () => {
+  const c = load({ open: false, opened: range(1, 600) });
+  openSource(c, 'tmdb', { id: 1001, method: 'movie', imdb_id: 'tt1001' });
+  assert.deepStrictEqual(openedOf(c), range(3, 598).concat([1001, 'tt1001']));
+});
+
+test('opened memory corrupt: warn', () => {
+  const c = home({ opened: {}, news: newsOf(5) });
   assert.deepStrictEqual(recIds(row(c, NEWS_ROW)), range(1, 5));
-  assert.ok(warnedWith(c, NEWS_OPENED), JSON.stringify(c.warn));
+  assert.ok(warnedWith(c, 'kp-reactions-fix:', OPENED), JSON.stringify(c.warn));
+});
+
+test('opened memory not saved warns', () => {
+  const c = load({ open: false, quota: [OPENED] });
+  openSource(c, 'tmdb', { id: 550, method: 'movie', imdb_id: 'tt1' });
+  assert.strictEqual(c.done.length, 1);
+  assert.ok(warnedWith(c, 'kp-reactions-fix:', OPENED, 'QuotaExceededError'), JSON.stringify(c.warn));
+});
+
+test('news opened key migrated', () => {
+  const c = load({ open: false, newsOpened: [2, 4], opened: [4, 'tt1'] });
+  assert.deepStrictEqual(openedOf(c), [2, 4, 'tt1']);
+  assert.ok(!(NEWS_OPENED in c.store), JSON.stringify(c.store[NEWS_OPENED]));
+});
+
+test('news opened key corrupt: warn, removed', () => {
+  const c = load({ open: false, newsOpened: {}, opened: [4] });
+  assert.ok(!(NEWS_OPENED in c.store), JSON.stringify(c.store[NEWS_OPENED]));
+  assert.deepStrictEqual(openedOf(c), [4]);
+  assert.strictEqual(setsOf(c, OPENED), 0);
+  assert.ok(warnedWith(c, 'kp-reactions-fix:', NEWS_OPENED), JSON.stringify(c.warn));
+});
+
+// --- Скрытый фильм (spec kp-main-opened-movies) ---
+
+const TOP = NEW_ROWS[0].title;
+const COMEDY = 'Новые комедии';
+// Главная собрана снова: первая порция — first, подгрузка — next (для drain).
+function again(c) {
+  const first = [];
+  const next = c.ctx.Lampa.Api.sources.KP.main({}, (parts) => first.push(plain(parts)), () => {});
+  return { first, next };
+}
+// Названия карточек ряда новинок title в порциях drain().
+const newNames = (got, title) => names(newRow(got, title));
+
+test('opened in tmdb hides kp card', () => {
+  const opened = withImdb(film('Открытый', '2026'), 'tt1');
+  const other = withImdb(film('Другой', '2026'), 'tt9');
+  const c = newHome({ [TOP]: [opened, other] });
+  openSource(c, 'tmdb', { id: 550, method: 'movie', imdb_id: 'tt1' });
+  const got = newNames(drain(again(c)), TOP);
+  assert.ok(!got.includes(opened.title), JSON.stringify(got));
+  assert.ok(got.includes(other.title), JSON.stringify(got));
+});
+
+test('opened in kp hides tmdb card', () => {
+  const news = { stale: null, results: [newsFilm(1), newsFilm(550)] };
+  const c = home({ news, movie: withImdb(MOVIE, 'tt1'), find: FOUND_550 });
+  assert.deepStrictEqual(recIds(row(c, NEWS_ROW)), [1, 550]);
+  openKp(c, 'KP_1');
+  assert.deepStrictEqual(recIds(newsRowAgain(c)), [1]);
+});
+
+test('history hides kp card by imdb', () => {
+  const watched = withImdb(film('Просмотренный', '2026'), 'tt2');
+  const other = film('Другой', '2026');
+  const history = [{ id: 77, source: 'tmdb', title: 'Просмотренный', imdb_id: 'tt2', release_date: '2026-01-01' }];
+  const got = newNames(drain(newHome({ [TOP]: [watched, other] }, { history })), TOP);
+  assert.ok(!got.includes(watched.title), JSON.stringify(got));
+  assert.ok(got.includes(other.title), JSON.stringify(got));
+});
+
+test('kp card without imdb stays', () => {
+  const same = film('Тот же', '2026');
+  const c = newHome({ [TOP]: [same] });
+  openSource(c, 'tmdb', { id: 550, method: 'movie', imdb_id: 'tt1' });
+  assert.deepStrictEqual(newNames(drain(again(c)), TOP), [same.title]);
+});
+
+test('opened tv card not hidden', () => {
+  const c = home({ opened: [103], recs: [recMovie(1), recShow(103)] });
+  assert.deepStrictEqual(recIds(row(c, REC_SERIES)), [103]);
+});
+
+test('now watching hides opened film', () => {
+  const fifth = Object.assign(film('Пятый', '2026'), { id: 'KP_5' });
+  const c = homeWith({ movies: [AVATAR, fifth, ZOOTOPIA] });
+  assert.deepStrictEqual(names(row(c, MOVIES_ROW)), [AVATAR.title, fifth.title, ZOOTOPIA.title]);
+  openKp(c, 'KP_5');
+  const from = c.list.length;
+  assert.deepStrictEqual(names(row(c, MOVIES_ROW, c.main()[0])), [AVATAR.title, ZOOTOPIA.title]);
+  assert.deepStrictEqual(c.list.slice(from).filter((l) => l.url === MOVIES_URL).map((l) => l.page), [1, 2, 3, 4, 5]);
+  assert.ok(names(fullList(c, MOVIES_URL, 1).got[0]).includes(fifth.title));
+});
+
+test('recs row hides opened film', () => {
+  const c = home({ recs: [recMovie(550), recMovie(551), recMovie(552)] });
+  openSource(c, 'tmdb', { id: 551, method: 'movie', imdb_id: 'tt551' });
+  assert.deepStrictEqual(recIds(row(c, REC_MOVIES, c.main()[0])).sort(), [550, 552]);
+  assert.deepStrictEqual(recIdsOf(c.ctx.Lampa.Recomends.get('movie')).sort(), [550, 551, 552]);
+});
+
+test('recs row all opened: no row, warn', () => {
+  const c = home({ opened: [550, 551], recs: [recMovie(550), recMovie(551), recShow(2)] });
+  assert.deepStrictEqual(titlesOf(c.home[0]), [MOVIES_ROW, SERIES_ROW, REC_SERIES]);
+  assert.ok(warnedWith(c, 'kp-reactions-fix:', 'movie'), JSON.stringify(c.warn));
+});
+
+// --- Ряды новинок без скрытых фильмов (spec kp-main-new-release-rows) ---
+
+// Страница page ряда новинок title: n карточек «<title> <page>-<i>».
+const pageOf = (title, page, n = 20) => Array.from({ length: n }, (_, i) => film(title + ' ' + page + '-' + (i + 1), '2026'));
+const idsOfCards = (cards) => cards.map((card) => card.id);
+
+test('film row refills hidden from next page', () => {
+  const p3 = pageOf(SCARY, 3);
+  const p4 = pageOf(SCARY, 4);
+  const c = pagedHome(SCARY, 5, { 3: p3, 4: p4 }, { random: pickFor(SCARY, 0.5), opened: [p3[1].id] });
+  assert.deepStrictEqual(newNames(drain(c), SCARY), names({ results: [p3[0]].concat(p3.slice(2), [p4[0]]) }));
+  assert.deepStrictEqual(askedPages(c, SCARY), [3, 4]);
+});
+
+test('film row last page: no refill', () => {
+  const p5 = pageOf(TOP, 5);
+  const c = pagedHome(TOP, 5, { 5: p5 }, { random: pickFor(TOP, 0.99), opened: idsOfCards(p5.slice(0, 2)) });
+  assert.deepStrictEqual(newNames(drain(c), TOP), names({ results: p5.slice(2) }));
+  assert.deepStrictEqual(askedPages(c, TOP), [5]);
+});
+
+test('film row without hidden: one request', () => {
+  const p3 = pageOf(SCARY, 3);
+  const c = pagedHome(SCARY, 5, { 3: p3, 4: pageOf(SCARY, 4) }, { random: pickFor(SCARY, 0.5) });
+  assert.deepStrictEqual(newNames(drain(c), SCARY), names({ results: p3 }));
+  assert.deepStrictEqual(askedPages(c, SCARY), [3]);
+});
+
+test('film row refill failed: warn', () => {
+  const p3 = pageOf(COMEDY, 3);
+  const c = pagedHome(COMEDY, 5, { 3: p3, 4: 'error' }, { random: pickFor(COMEDY, 0.5), opened: [p3[0].id] });
+  assert.deepStrictEqual(newNames(drain(c), COMEDY), names({ results: p3.slice(1) }));
+  assert.deepStrictEqual(askedPages(c, COMEDY), [3, 4]);
+  assert.ok(warnedWith(c, 'kp-reactions-fix:', COMEDY, 'failed'), JSON.stringify(c.warn));
+});
+
+test('film row refill timeout: row kept, warn', () => {
+  const p3 = pageOf(COMEDY, 3);
+  const c = pagedHome(COMEDY, 5, { 3: p3, 4: 'never' }, { random: pickFor(COMEDY, 0.5), opened: [p3[0].id] });
+  const got = [];
+  c.next((rows) => got.push(plain(rows)), () => got.push('end'));
+  assert.deepStrictEqual(got, []);
+  c.fireMs(5000);
+  assert.deepStrictEqual(newNames(got, COMEDY), names({ results: p3.slice(1) }));
+  assert.ok(warnedWith(c, 'kp-reactions-fix:', COMEDY, 'timeout'), JSON.stringify(c.warn));
+});
+
+test('film row all hidden: no row, warn', () => {
+  const p5 = pageOf(SCARY, 5, 3);
+  const c = pagedHome(SCARY, 5, { 5: p5 }, { random: pickFor(SCARY, 0.99), opened: idsOfCards(p5) });
+  const got = drain(c);
+  assert.strictEqual(newRow(got, SCARY), undefined, JSON.stringify(portionTitles(got)));
+  assert.deepStrictEqual(askedPages(c, SCARY), [5]);
+  assert.ok(warnedWith(c, 'kp-reactions-fix:', SCARY), JSON.stringify(c.warn));
+});
+
+test('film row more unfiltered', () => {
+  const p1 = pageOf(TOP, 1);
+  const c = pagedHome(TOP, 5, { 1: p1 }, { opened: [p1[0].id] });
+  drain(c);
+  assert.strictEqual(fullList(c, urlOf(TOP), 1).got[0].results[0].id, p1[0].id);
 });

@@ -5,14 +5,14 @@
 
 ## 1. RED
 
-- [ ] 1.1 `tests/js/kp-reactions-fix.test.js`: опция `opened` двойника кладёт `kp_opened_movies` в
+- [x] 1.1 `tests/js/kp-reactions-fix.test.js`: опция `opened` двойника кладёт `kp_opened_movies` в
   `store` и заменяет `newsOpened`; константа `OPENED = 'kp_opened_movies'`; «Память не записана» —
   существующая опция `quota: [OPENED]`. Открытие KP-карточки — `KP.full` двойника с ответом
   `{ imdb_id }` и найденным тайтлом `resolveTitle`; `tmdb`/`cub` — `openSource(c, …, { id, method,
   imdb_id })`. Ряды новинок `type=FILM`: двойник отвечает по `page` и считает запросы URL. Тесты по
   таблице «Scenario → test map»; тесты «torrent news opened …» памяти `kp_torrent_news_opened`
   удаляются, «torrent news opened card leaves row» переписывается на новую память.
-- [ ] 1.2 `agent-process check_red tests/test_plugin_js.py::test_plugin_js`, коммит RED.
+- [x] 1.2 `agent-process check_red tests/test_plugin_js.py::test_plugin_js`, коммит RED.
 
 ## 2. Память и правило
 
