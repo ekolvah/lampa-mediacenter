@@ -1,0 +1,41 @@
+{
+  "verdict": "approve",
+  "round": 2,
+  "reviewer": "architect-reviewer",
+  "reasoning": "All three round-1 findings are closed in design 1/6/7, tasks 2.1/2.3/4.1 and the two new scenarios with mapped tests; moving the hidden-set build after the history wait fixes the stale-kpWatched gap, and no new defect needs another round.",
+  "classes": {
+    "simpler": {
+      "evidence": "Round-1 finding closed: design 1 now says 'Кэша в переменной нет: ключ читается на сборку Главной и при каждой записи', task 2.1 'чтение ключа без кэша', the same pattern as readSeen()/editSeen() (plugins/kp-reactions-fix.js:305-320). Design 7 and task 4.1 restore both kp_opened_movies and kp_now_watching_seen in `finally`, with the reason (markOpened() at :590/:623). Alternatives still weighed and rejected for stated reasons: object records (design 1), extending kp_now_watching_seen (design 1, user decision), threshold refill (design 4, issue 147), placeholder «Ещё» card (design 5, Open Questions). No simpler design is left out.",
+      "result": "ok"
+    },
+    "map": {
+      "evidence": "43 scenarios across the five deltas, each with a row in tasks.md 'Scenario → test map' (kp-main-opened-movies 17, torrent-news 6, now-watching 7, recommendations 6, new-release-rows 7). New rows since round 1: «opened full error not remembered» and «film row refill timeout: row kept, warn». Three live scenarios map to tests/live/opened-movies.sh, now-watching.sh and main-recs.sh, run in task 6.2.",
+      "result": "ok"
+    },
+    "red": {
+      "evidence": "Task 1.1 names the doubles: `opened` option replacing `newsOpened`, `quota: [OPENED]`, KP.full double with imdb_id and resolveTitle result, openSource(c, …, { id, method, imdb_id }) for tmdb/cub, page-aware KP list double counting URL requests. It covers the new error and timeout scenarios through the same doubles. Task 1.2 runs `agent-process check_red tests/test_plugin_js.py::test_plugin_js` and commits RED before group 2.",
+      "result": "ok"
+    },
+    "platform": {
+      "evidence": "Unchanged since round 1 and still observed. Observation 1 is history written only on playback. Observation 2 is the cdp.py read of imdb_id coverage, 19/20 and 52/70. Observation 3 is localStorage sizes, and observation 4 is app.min.js More.onVisible/onScroll and Controller.collectionSet. Storage.sync is cited at a pinned lampa-source sha, TMDB imdb_id at the movie-details reference. The tmdb/cub write in ready() relies on onerror never reaching ready(), which holds in the wrapper (plugins/kp-reactions-fix.js:584-599: ready() runs only from the success callback and trailerSeason).",
+      "result": "ok"
+    },
+    "replaced": {
+      "evidence": "Round-1 finding closed: design 6 and task 2.3 keep newsCards ('из него «Ещё» ряда отдаёт страницы без запроса', newsList at :976). They remove only NEWS_OPENED_KEY, readNewsOpened() and markNewsOpened(), and they fix the patchSourceCards console.error text (:573). Other replacements are listed: markNewsOpened() before full → write in ready() (design 2); watchedSet() extended (design 3); recsRow() takes the shared set instead of Lampa.Recomends.get's (design 3); torrent-news.sh step `opened` → opened-movies.sh (design 7). Note for the implementer, not blocking: design 3 extends watchedSet() but recsGet() (:1149) serves the recommendations «Ещё» screen through recsPage() and must keep the old history-only set ('по-прежнему строит набор сам'). Spec 'Открытый фильм не в ряду' (kp-main-recommendations) asserts «Ещё» still returns all three, so «recs row hides opened film» fails if recsGet picks up the extended set. Keep the old set as its own function or pass a flag.",
+      "result": "ok"
+    },
+    "catcher": {
+      "evidence": "Storage.set failure leads to console.warn with the error name («opened memory not saved warns»). A corrupt key warns in «opened memory corrupt: warn» and «news opened key corrupt: warn, removed». An empty row warns per row type (three tests). A failed or timed-out refill keeps the row and warns («film row refill failed: warn», «film row refill timeout: row kept, warn»). The timeout test catches the loadRows trap where answers[i] is set only in the last callback (:1031-1036). A failed full writes nothing («opened full error not remembered»). The round-1 static-snapshot risk is removed: design 3 and task 3.1 build the set after the first portion has waited for the KP-history pass, inside mainPortion's waiter (:1069-1074), so «main waits for history pass» stays green. Wrong source imdb_id: the film stays visible in «Ещё», and the live step checks that.",
+      "result": "ok"
+    },
+    "length": {
+      "evidence": "kp-main-new-release-rows 'Без скрытых фильмов…' (~150 words): refill, last page, single request, error, timeout, all hidden and «Ещё» are now asserted. 'уже стоящие в ряду' remains implicit in «film row refills hidden from next page». kp-main-opened-movies 'Память открытых фильмов' (~130): the 'ошибка full' clause is now asserted. One unasserted qualifier is accepted as minor: 'id TMDB-фильма, найденного тем же поиском'. resolveTitle() can return { method: 'tv' } for a KP film when find has only tv_results (:244), so the write should check title.method === 'movie'. Rare, and the KP card itself is still hidden by its own id. 'Скрытый фильм' (~70), now-watching (~120), recommendations (~110) and torrent-news (~80): the added sentences are asserted by their mapped scenarios.",
+      "result": "ok"
+    },
+    "bespoke": {
+      "evidence": "## Standard approach names per-plugin Lampa.Storage keys, with the Storage.sync link, and imdb_id as the KP↔TMDB join (TMDB movie-details and find-by-id, already used by resolveTitle()). Both are the standard. 'No ready plugin' is convincing because this plugin builds the rows. The only added script is tests/live/opened-movies.sh + opened-movies/rows.js. It follows the tests/live/*.sh convention (design 7), replaces torrent-news/opened.js, and adds enter()/loadMain() to tests/live/lib.js following existing patterns. No new gate, dependency or service.",
+      "result": "ok"
+    }
+  },
+  "scenario_coverage": []
+}
