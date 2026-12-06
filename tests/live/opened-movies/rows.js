@@ -32,7 +32,7 @@
 
   await waitHome();
   var line = lines().filter(function (l) { return spec.is(l.data); })[0];
-  var row = line ? line.data : (await loadMain(TOP)).filter(spec.is)[0];
+  var row = line ? line.data : (await loadMain(spec.is)).filter(spec.is)[0];
   Live.check(row && row.results.length, 'нет ряда «' + spec.title + '»');
   var film = row.results[0];
 
@@ -54,15 +54,15 @@
     var a = Lampa.Activity.active();
     Live.check(full, 'открылось ' + a.component + ' id ' + a.id + ', а не карточка ' + film.id);
     var ids = [];
-    await Live.waitFor(function () {
+    var remembered = await Live.waitFor(function () {
       ids = Lampa.Storage.get(KEYS[0], '[]');
       return Array.isArray(ids) && ids.indexOf(film.id) !== -1;
     }, 10000);
     Lampa.Activity.backward();
     await Live.waitFor(function () { return Lampa.Activity.active().component !== 'full'; }, 5000);
-    Live.check(ids.indexOf(film.id) !== -1, KEYS[0] + ' без ' + film.id + ': ' + JSON.stringify(ids).slice(-200));
+    Live.check(remembered, KEYS[0] + ' без ' + film.id + ': ' + JSON.stringify(ids).slice(-200));
 
-    var again = (await loadMain(TOP)).filter(spec.is)[0];
+    var again = (await loadMain(spec.is)).filter(spec.is)[0];
     Live.check(!has(again && again.results, film.id), 'фильм ' + film.id + ' остался в ряду «' + spec.title + '»');
     Live.check(await spec.more(film.id, row.url), 'фильма ' + film.id + ' нет в «Ещё» ряда «' + spec.title + '»');
     return 'ok: «' + spec.title + '»: ' + (film.title || film.name) + ' ' + film.id + ' запомнен, ушёл из ряда (' +

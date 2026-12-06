@@ -2645,12 +2645,8 @@ test('news opened key corrupt: warn, removed', () => {
 
 const TOP = NEW_ROWS[0].title;
 const COMEDY = 'Новые комедии';
-// Главная собрана снова: первая порция — first, подгрузка — next (для drain).
-function again(c) {
-  const first = [];
-  const next = c.ctx.Lampa.Api.sources.KP.main({}, (parts) => first.push(plain(parts)), () => {});
-  return { first, next };
-}
+// Главная собрана снова: подгрузка — next (для drain).
+const again = (c) => ({ next: c.ctx.Lampa.Api.sources.KP.main({}, () => {}, () => {}) });
 // Названия карточек ряда новинок title в порциях drain().
 const newNames = (got, title) => names(newRow(got, title));
 
@@ -2723,7 +2719,6 @@ test('recs row all opened: no row, warn', () => {
 
 // Страница page ряда новинок title: n карточек «<title> <page>-<i>».
 const pageOf = (title, page, n = 20) => Array.from({ length: n }, (_, i) => film(title + ' ' + page + '-' + (i + 1), '2026'));
-const idsOfCards = (cards) => cards.map((card) => card.id);
 
 test('film row refills hidden from next page', () => {
   const p3 = pageOf(SCARY, 3);
@@ -2735,7 +2730,7 @@ test('film row refills hidden from next page', () => {
 
 test('film row last page: no refill', () => {
   const p5 = pageOf(TOP, 5);
-  const c = pagedHome(TOP, 5, { 5: p5 }, { random: pickFor(TOP, 0.99), opened: idsOfCards(p5.slice(0, 2)) });
+  const c = pagedHome(TOP, 5, { 5: p5 }, { random: pickFor(TOP, 0.99), opened: recIdsOf(p5.slice(0, 2)) });
   assert.deepStrictEqual(newNames(drain(c), TOP), names({ results: p5.slice(2) }));
   assert.deepStrictEqual(askedPages(c, TOP), [5]);
 });
@@ -2768,7 +2763,7 @@ test('film row refill timeout: row kept, warn', () => {
 
 test('film row all hidden: no row, warn', () => {
   const p5 = pageOf(SCARY, 5, 3);
-  const c = pagedHome(SCARY, 5, { 5: p5 }, { random: pickFor(SCARY, 0.99), opened: idsOfCards(p5) });
+  const c = pagedHome(SCARY, 5, { 5: p5 }, { random: pickFor(SCARY, 0.99), opened: recIdsOf(p5) });
   const got = drain(c);
   assert.strictEqual(newRow(got, SCARY), undefined, JSON.stringify(portionTitles(got)));
   assert.deepStrictEqual(askedPages(c, SCARY), [5]);

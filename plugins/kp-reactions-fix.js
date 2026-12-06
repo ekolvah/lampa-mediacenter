@@ -344,14 +344,15 @@
     });
   }
 
-  // Память открытых фильмов, без кэша: откат ключа действует сразу. Не массив — предупреждение и
-  // пустая память.
-  function readOpened() {
-    var ids = Lampa.Storage.get(OPENED_KEY, '[]');
+  // Массив id ключа key, без кэша: откат ключа действует сразу. Не массив — предупреждение (lost —
+  // что с ним стало) и пустой список.
+  function readIds(key, lost) {
+    var ids = Lampa.Storage.get(key, '[]');
     if (Array.isArray(ids)) return ids;
-    console.warn('kp-reactions-fix: ' + OPENED_KEY + ' corrupt, starting over', String(JSON.stringify(ids)).slice(0, 200));
+    console.warn('kp-reactions-fix: ' + key + ' corrupt, ' + lost, String(JSON.stringify(ids)).slice(0, 200));
     return [];
   }
+  function readOpened() { return readIds(OPENED_KEY, 'starting over'); }
 
   // Последние OPENED_LIMIT id — в память. Сбой записи — предупреждение: фильм просто не скрыт.
   function writeOpened(ids) {
@@ -369,12 +370,8 @@
 
   // Перенос прежней памяти открытых новинок: её id встают в начало памяти, ключ удаляется.
   function migrateNewsOpened() {
-    var old = Lampa.Storage.get(NEWS_OPENED_KEY, '[]');
-    if (!Array.isArray(old)) {
-      console.warn('kp-reactions-fix: ' + NEWS_OPENED_KEY + ' corrupt, dropped', String(JSON.stringify(old)).slice(0, 200));
-    } else if (old.length) {
-      writeOpened(old.concat(readOpened().filter(function (id) { return old.indexOf(id) < 0; })));
-    }
+    var old = readIds(NEWS_OPENED_KEY, 'dropped');
+    if (old.length) writeOpened(old.concat(readOpened().filter(function (id) { return old.indexOf(id) < 0; })));
     window.localStorage.removeItem(NEWS_OPENED_KEY);
   }
 
@@ -974,7 +971,7 @@
       }
       var results = news.cards.filter(function (card) { return !isHidden(card); }).slice(0, REC_PAGE);
       if (!results.length) {
-        console.warn('kp-reactions-fix: torrent news ' + (news.cards.length ? 'all watched' : 'empty'));
+        console.warn('kp-reactions-fix: torrent news ' + (news.cards.length ? 'all opened' : 'empty'));
         return [];
       }
       var title = NEWS_TITLE;
@@ -1192,19 +1189,19 @@
       };
     }
     // Скрытый фильм рядов Главной (spec kp-main-opened-movies, решение 3): просмотренный, открытый или
-    // в истории — по id или imdb_id; сериал не скрывается. Набор — на одну сборку Главной.
+    // в истории — по id или imdb_id; сериал не скрывается. Набор — на одну сборку Главной. Сериалы
+    // истории пропущены, поэтому id фильмов tmdb/cub лежат в ids без типа — как watchedSet по ключу movie.
     function hiddenSet() {
-      var isWatched = watchedSet();
       var ids = {};
       readOpened().forEach(function (id) { ids[id] = true; });
       Lampa.Favorite.get({ type: 'history' }).forEach(function (h) {
         if (isTvAny(h)) return;
         if (h.imdb_id) ids[h.imdb_id] = true;
-        if (!isCoreSource(h)) ids[h.id] = true;
+        ids[h.id] = true;
       });
       return function isHidden(card) {
         if (isTvAny(card)) return false;
-        return isWatched(card.id, false) || !!ids[card.id] || !!(card.imdb_id && ids[card.imdb_id]);
+        return !!(ids[card.id] || kpWatched[recKey(card.id, false)] || (card.imdb_id && ids[card.imdb_id]));
       };
     }
     function isTvAny(card) {
