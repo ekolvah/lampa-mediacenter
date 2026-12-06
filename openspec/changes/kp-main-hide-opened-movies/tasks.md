@@ -46,14 +46,14 @@
 
 ## 4. Живая проверка и доки
 
-- [ ] 4.1 `tests/live/lib.js`: `enter()` и `loadMain()` (решение 7). `tests/live/opened-movies.sh` по
+- [x] 4.1 `tests/live/lib.js`: `enter()` и `loadMain()` (решение 7). `tests/live/opened-movies.sh` по
   образцу `tests/live/main-recs.sh` (`lib.sh`, перезапуск Lampa, DevTools forward) и шаг
   `tests/live/opened-movies/rows.js`; `kp_opened_movies` и `kp_now_watching_seen` восстанавливаются
   в `finally`. Из
   `tests/live/torrent-news.sh` убрать шаг `opened` (список `all`, шапка, сообщение о неизвестном
   шаге), удалить `tests/live/torrent-news/opened.js`. Проверка: `bash -n tests/live/opened-movies.sh
   tests/live/torrent-news.sh`, `node --check tests/live/opened-movies/rows.js tests/live/lib.js`.
-- [ ] 4.2 `docs/lampa-config-review.md`, описание плагина: ряды фильмов Главной KP скрывают открытые
+- [x] 4.2 `docs/lampa-config-review.md`, описание плагина: ряды фильмов Главной KP скрывают открытые
   и просмотренные фильмы (ключ `kp_opened_movies`, только на этом устройстве, «Ещё» — всё);
   упоминание `kp_torrent_news_opened` убрать. Проверка: `python scripts/ci_check.py --only links`.
   Коммит группы.
