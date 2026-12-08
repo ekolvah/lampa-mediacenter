@@ -42,3 +42,26 @@ async function waitHome() {
   Live.check(a.source === 'KP', 'источник Главной ' + a.source + ', нужен KP');
   return builtAt;
 }
+
+// Нажатие «ОК» пульта на элементе: тот же hover:enter, что шлёт навигатор (как HC.enter).
+function enter(el) {
+  var ev = document.createEvent('Event');
+  ev.initEvent('hover:enter', false, true);
+  el.dispatchEvent(ev);
+}
+
+// Новая сборка Главной KP: первая порция KP.main и подгрузка, пока нет ряда, где is(ряд), или пока
+// очередь не кончилась. Возвращает все собранные ряды.
+async function loadMain(is) {
+  var KP = Lampa.Api.sources.KP;
+  var next;
+  var rows = await new Promise(function (resolve, reject) {
+    next = KP.main({}, resolve, function () { reject(new Error('KP.main: onerror')); });
+  });
+  while (!rows.some(is)) {
+    var portion = await new Promise(function (resolve) { next(resolve, function () { resolve(null); }); });
+    if (!portion) break;
+    rows = rows.concat(portion);
+  }
+  return rows;
+}

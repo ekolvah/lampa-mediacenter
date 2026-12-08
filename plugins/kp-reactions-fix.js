@@ -31,8 +31,12 @@
   // kp_recs_movie/kp_recs_tv, и Lampa.Recomends.get/page отдают их (spec kp-main-recommendations).
   // «Новинки на торрентах» — фильмы, что за 30 дней вышли на 3+ трекерах в 1080p+, от сервиса
   // tools/torrent_news.py на приставке по локальному JacRed (spec kp-main-torrent-news-row): в ряду 20
-  // ещё не просмотренных (набор просмотренного тот же, что у рекомендаций) и не открытых (память
-  // kp_torrent_news_opened, только на этом устройстве), в «Ещё» — весь список по 20. Сервис не ответил — Noty и console.error; список устарел — « · устарел» и console.warn.
+  // первых, в «Ещё» — весь список по 20. Сервис не ответил — Noty и console.error; список устарел —
+  // « · устарел» и console.warn.
+  // Открытые и просмотренные фильмы (сериалы — нет) не показываются ни в одном ряду Главной KP, «Ещё»
+  // — всё (spec kp-main-opened-movies): открытый фильм — в памяти kp_opened_movies (id KP и tmdb/cub,
+  // imdb_id; только на этом устройстве), просмотренный — в истории; сопоставление по id и imdb_id. Ряд
+  // новинок фильмов заменяет скрытые карточками следующей страницы.
   //
   // DMCA. Ядро кладёт список CUB tmdb.<cub_domain>/blocked в lampa_settings.dcma, и по нему
   // карточки tmdb/cub таких тайтлов не открываются, а поиск их убирает. Плагин делает поле всегда
@@ -126,8 +130,11 @@
   // f — мс появления (0 — не новая), s — сезон сериала или null, l — день последней сборки с ней,
   // t — TMDB-тайтл новой карточки titleKey(), если найден: по нему её снимает открытие карточки tmdb/cub.
   var SEEN_KEY = 'kp_now_watching_seen';
-  // Память открытых новинок: массив id TMDB фильмов последнего ответа сервиса новинок, чьи карточки
-  // tmdb/cub открывали (design.md torrent-news-opened, решения 1, 2).
+  // Память открытых фильмов (spec kp-main-opened-movies): плоский список id открытых фильмов — KP_<n>,
+  // tt…, число TMDB, последние OPENED_LIMIT (design.md kp-main-hide-opened-movies, решение 1).
+  var OPENED_KEY = 'kp_opened_movies';
+  var OPENED_LIMIT = 600;
+  // Прежняя память открытых новинок: переносится в OPENED_KEY при запуске и удаляется (решение 6).
   var NEWS_OPENED_KEY = 'kp_torrent_news_opened';
   // Последний ответ сервиса новинок в этом запуске — карточки TMDB, размеченные source 'tmdb': иначе
   // карточка откроется источником экрана, KP (design.md torrent-news-row, решение 7). null — ответа
@@ -337,27 +344,41 @@
     });
   }
 
-  // Память открытых новинок. Не массив — предупреждение и пустая память.
-  function readNewsOpened() {
-    var ids = Lampa.Storage.get(NEWS_OPENED_KEY, '[]');
+  // Массив id ключа key, без кэша: откат ключа действует сразу. Не массив — предупреждение (lost —
+  // что с ним стало) и пустой список.
+  function readIds(key, lost) {
+    var ids = Lampa.Storage.get(key, '[]');
     if (Array.isArray(ids)) return ids;
-    console.warn('kp-reactions-fix: ' + NEWS_OPENED_KEY + ' corrupt, starting over', String(JSON.stringify(ids)).slice(0, 200));
+    console.warn('kp-reactions-fix: ' + key + ' corrupt, ' + lost, String(JSON.stringify(ids)).slice(0, 200));
     return [];
   }
+  function readOpened() { return readIds(OPENED_KEY, 'starting over'); }
 
-  // Открыта карточка tmdb/cub (title — { method, id }): фильм из последнего ответа сервиса новинок
-  // запоминается, в памяти остаются только фильмы этого ответа. Ключ пишется, только если изменился.
-  function markNewsOpened(title) {
-    if (title.method !== 'movie' || !newsCards) return;
-    var listed = {};
-    newsCards.forEach(function (card) { listed[card.id] = card; });
-    var card = listed[title.id];
-    if (!card) return;
-    var stored = readNewsOpened();
-    var ids = stored.filter(function (id) { return listed[id]; });
-    if (ids.indexOf(card.id) < 0) ids.push(card.id);
-    else if (ids.length === stored.length) return;
-    Lampa.Storage.set(NEWS_OPENED_KEY, ids);
+  // Последние OPENED_LIMIT id — в память. Сбой записи — предупреждение (note — дописка к нему): фильм
+  // просто не скрыт. Возвращает, записано ли.
+  function writeOpened(ids, note) {
+    var saved = true;
+    Lampa.Storage.set(OPENED_KEY, ids.slice(-OPENED_LIMIT), false, function (e) {
+      saved = false;
+      console.warn('kp-reactions-fix: ' + OPENED_KEY + ' not saved' + (note || ''), e && e.name);
+    });
+    return saved;
+  }
+
+  // Открыт фильм: его новые id встают в конец памяти, пустые и уже записанные пропускаются.
+  function rememberOpened(ids) {
+    var stored = readOpened();
+    var fresh = ids.filter(function (id, i) { return id && stored.indexOf(id) < 0 && ids.indexOf(id) === i; });
+    if (fresh.length) writeOpened(stored.concat(fresh));
+  }
+
+  // Перенос прежней памяти открытых новинок: её id встают в начало памяти, ключ удаляется. Не
+  // записалось — ключ остаётся до следующего запуска.
+  function migrateNewsOpened() {
+    var old = readIds(NEWS_OPENED_KEY, 'dropped');
+    var merged = old.concat(readOpened().filter(function (id) { return old.indexOf(id) < 0; }));
+    if (old.length && !writeOpened(merged, ', ' + NEWS_OPENED_KEY + ' kept')) return;
+    window.localStorage.removeItem(NEWS_OPENED_KEY);
   }
 
   // ---- Карточка: реакции, трейлеры, кнопки ----
@@ -571,7 +592,7 @@
       .filter(function (f) { return typeof f[1] !== 'function'; })
       .map(function (f) { return f[0]; });
     if (missing.length) {
-      return console.error('kp-reactions-fix: no trailers for tmdb and cub cards, opening does not clear new mark and is not remembered for torrent news, missing', missing.join(', '));
+      return console.error('kp-reactions-fix: no trailers for tmdb and cub cards, opening does not clear new mark and does not hide the film on KP main, missing', missing.join(', '));
     }
 
     [tmdb, cub].forEach(function (source) {
@@ -585,11 +606,11 @@
         function ready() {
           if (--waiting) return;
           if (!result || !result.movie) return oncomplite(result);
+          if (title.method === 'movie') rememberOpened([title.id, result.movie.imdb_id]);
           trailers(result, title, result.videos, season, function () { oncomplite(result); });
         }
 
         markOpened(titleKey(title));
-        markNewsOpened(title);
         trailerSeason(title, function (last) {
           season = last;
           ready();
@@ -617,6 +638,9 @@
         if (!movie) return oncomplite(result);
 
         resolveTitle(movie, function (title) {
+          if (!isTvCard(movie)) {
+            rememberOpened([params && (params.card ? params.card.id : params.id), movie.imdb_id, title && title.method === 'movie' && title.id]);
+          }
           if (title) enrich(result, title, oncomplite);
           else trailers(result, null, result.videos, null, function () { oncomplite(result); });
         });
@@ -853,22 +877,23 @@
         });
         return slot;
       });
-      function ordered(spec, original, batch) {
+      function ordered(spec, original, batch, isHidden) {
         var next = orderByNovelty(batch, seen[spec.url], now);
         if (next.memory && JSON.stringify(next.memory) !== JSON.stringify(seen[spec.url])) {
           seen[spec.url] = next.memory;
           changed = true;
         }
         next.fresh.forEach(function (card) { fresh.push({ url: spec.url, card: card }); });
-        return filteredRow(spec, original, { results: next.results, gaps: batch.gaps });
+        var results = next.results.filter(function (card) { return !isHidden(card); });
+        return filteredRow(spec, original, { results: results, gaps: batch.gaps });
       }
       return {
-        build: function () {
+        build: function (isHidden) {
           var out = [];
           rows.forEach(function (slot, i) {
             var spec = NOW_WATCHING[i];
             if (!slot.original) return console.warn('kp-reactions-fix: now watching row not loaded', spec.name, 'page 1 ' + slot.reason);
-            var row = ordered(spec, slot.original, slot.batch());
+            var row = ordered(spec, slot.original, slot.batch(), isHidden);
             if (row) out.push(row);
           });
           if (rows.every(function (slot) { return !slot.original; })) {
@@ -900,15 +925,20 @@
 
     // Ряд рекомендаций ядра типа media по образцу его ряда recomend_watch (spec
     // kp-main-recommendations): «Ещё» — штатный экран recomend. Рекомендаций нет — ряда нет.
-    function recsRow(media, title) {
+    function recsRow(media, title, isHidden) {
       var all = Lampa.Recomends.get(media);
       if (!all.length) {
         console.warn('kp-reactions-fix: no recommendations', media);
         return null;
       }
+      var results = all.filter(function (card) { return !isHidden(card); });
+      if (!results.length) {
+        console.warn('kp-reactions-fix: recommendations all opened', media);
+        return null;
+      }
       var pages = Math.ceil(all.length / REC_PAGE);
       return {
-        results: Lampa.Arrays.shuffle(all).slice(0, REC_ROW_LIMIT),
+        results: Lampa.Arrays.shuffle(results).slice(0, REC_ROW_LIMIT),
         title: title,
         total_pages: pages,
         page: 1,
@@ -916,8 +946,8 @@
       };
     }
 
-    function recsRows(incomplete) {
-      var rows = [recsRow('movie', 'Рекомендуем посмотреть фильмы'), recsRow('tv', 'Рекомендуем посмотреть сериалы')].filter(Boolean);
+    function recsRows(incomplete, isHidden) {
+      var rows = [recsRow('movie', 'Рекомендуем посмотреть фильмы', isHidden), recsRow('tv', 'Рекомендуем посмотреть сериалы', isHidden)].filter(Boolean);
       if (incomplete) {
         console.warn('kp-reactions-fix: recommendations: KP history not resolved before main');
         rows.forEach(function (row) { row.title += INCOMPLETE; });
@@ -940,18 +970,15 @@
 
     // Ряд новинок на торрентах: первые REC_PAGE непросмотренных и не открытых. news — { cards, stale } или причина
     // сбоя; incomplete — проход по KP-истории не закончен. Нечего показать — ряда нет.
-    function newsRows(news, incomplete) {
+    function newsRows(news, incomplete, isHidden) {
       if (typeof news === 'string') {
         console.error('kp-reactions-fix: torrent news not loaded', news);
         Lampa.Noty.show('Ряд «' + NEWS_TITLE + '» не построен: ' + news);
         return [];
       }
-      var isWatched = watchedSet();
-      var opened = {};
-      readNewsOpened().forEach(function (id) { opened[id] = true; });
-      var results = news.cards.filter(function (card) { return !isWatched(card.id, false) && !opened[card.id]; }).slice(0, REC_PAGE);
+      var results = news.cards.filter(function (card) { return !isHidden(card); }).slice(0, REC_PAGE);
       if (!results.length) {
-        console.warn('kp-reactions-fix: torrent news ' + (news.cards.length ? 'all watched' : 'empty'));
+        console.warn('kp-reactions-fix: torrent news ' + (news.cards.length ? 'all opened' : 'empty'));
         return [];
       }
       var title = NEWS_TITLE;
@@ -999,32 +1026,45 @@
         return false;
       }).map(function (spec) {
         var url = 'api/v2.2/films?order=NUM_VOTE&type=' + spec.type + '&yearFrom=' + year + '&yearTo=' + (year + 1);
-        return { title: spec.title, url: spec.genre ? url + '&genres=' + ids[spec.genre] : url };
+        return { title: spec.title, type: spec.type, url: spec.genre ? url + '&genres=' + ids[spec.genre] : url };
       });
     }
 
     // Порция подгрузки Главной (design.md, решение 4): следующие PORTION рядов queue разом; отдаёт их,
     // когда пришли все ответы, но не позже ROWS_TIMEOUT_MS, в порядке очереди, без карточек shown
     // (решение 5). Пустая порция — сразу следующая; очередь кончилась — reject.
-    function loadRows(queue, shown, resolve, reject) {
+    function loadRows(queue, shown, isHidden, resolve, reject) {
       if (!queue.length) return reject();
       var specs = queue.splice(0, PORTION);
       var answers = specs.map(function () { return 'timeout'; });
+      var extra = []; // добор следующей страницы: карточки, 'timeout' или 'failed'
       var wait = waiter(function () {
         var out = [];
         specs.forEach(function (spec, i) {
           var json = answers[i];
           if (typeof json === 'string') return console.warn('kp-reactions-fix: new release row not loaded', spec.title, json);
           json.title = spec.title;
-          json.results = (json.results || []).filter(function (card) {
+          var all = json.results || [];
+          var row = all.filter(function (card) { return !isHidden(card); });
+          var hidden = all.length - row.length;
+          if (typeof extra[i] === 'string') console.warn('kp-reactions-fix: new release row refill ' + extra[i], spec.title);
+          else if (extra[i]) {
+            var inRow = {};
+            row.forEach(function (card) { inRow[card.id] = true; });
+            row = row.concat(extra[i].filter(function (card) {
+              return !isHidden(card) && !shown[card.id] && !inRow[card.id];
+            }).slice(0, hidden));
+          }
+          json.results = row.filter(function (card) {
             if (shown[card.id]) return false;
             shown[card.id] = true;
             return true;
           });
           if (json.results.length) out.push(json);
+          else if (hidden) console.warn('kp-reactions-fix: new release row all opened', spec.title);
         });
         if (out.length) resolve(out);
-        else loadRows(queue, shown, resolve, reject);
+        else loadRows(queue, shown, isHidden, resolve, reject);
       }, ROWS_TIMEOUT_MS);
       specs.forEach(function (spec, i) {
         var failed = function () { answers[i] = 'failed'; };
@@ -1034,7 +1074,15 @@
           if (total) srcPages[spec.url] = total;
           if (total >= 1 && total < page) {
             fetchPage(spec.url, total, wait.pending, function (last) { answers[i] = last; }, failed);
-          } else answers[i] = json;
+            return;
+          }
+          answers[i] = json;
+          // Скрытые фильмы ряда заменяются карточками следующей страницы (решение 4).
+          if (spec.type !== 'FILM' || !(page < total) || !((json && json.results) || []).some(isHidden)) return;
+          extra[i] = 'timeout';
+          fetchPage(spec.url, page + 1, wait.pending, function (next) {
+            extra[i] = (next && next.results) || [];
+          }, function () { extra[i] = 'failed'; });
         }, failed);
       });
       wait.start();
@@ -1059,19 +1107,20 @@
       // Источники в порядке рядов (design.md torrent-news-row, решение 7): каждый отдаёт свои ряды или
       // пустой список; incomplete — проход по KP-истории к сборке не закончен.
       var sources = [
-        function () {
-          var built = rows.build();
+        function (incomplete, isHidden) {
+          var built = rows.build(isHidden);
           built.forEach(function (row) { row.results.forEach(function (card) { shown[card.id] = true; }); });
           return built;
         },
-        function (incomplete) { return newsRows(news, incomplete); },
-        function (incomplete) { return recsReady ? recsRows(incomplete) : []; }
+        function (incomplete, isHidden) { return newsRows(news, incomplete, isHidden); },
+        function (incomplete, isHidden) { return recsReady ? recsRows(incomplete, isHidden) : []; }
       ];
       var wait = waiter(function () {
         var incomplete = !!historyWaiting;
+        var isHidden = hiddenSet();
         var out = [];
-        sources.forEach(function (source) { out.push.apply(out, source(incomplete)); });
-        done(out, newRows(genres, menuMissing || (genres ? '' : 'KP.menu: no answer')));
+        sources.forEach(function (source) { out.push.apply(out, source(incomplete, isHidden)); });
+        done(out, newRows(genres, menuMissing || (genres ? '' : 'KP.menu: no answer')), isHidden);
         rows.save();
       }, ROWS_TIMEOUT_MS);
       rows = filterRows(wait.pending);
@@ -1146,6 +1195,25 @@
         return !!(seen[key] || kpWatched[key]);
       };
     }
+    // Скрытый фильм рядов Главной (spec kp-main-opened-movies, решение 3): просмотренный, открытый или
+    // в истории — по id или imdb_id; сериал не скрывается. Набор — на одну сборку Главной. Сериалы
+    // истории пропущены, поэтому id фильмов tmdb/cub лежат в ids без типа — как watchedSet по ключу movie.
+    function hiddenSet() {
+      var ids = {};
+      readOpened().forEach(function (id) { ids[id] = true; });
+      Lampa.Favorite.get({ type: 'history' }).forEach(function (h) {
+        if (isTvAny(h)) return;
+        if (h.imdb_id) ids[h.imdb_id] = true;
+        ids[h.id] = true;
+      });
+      return function isHidden(card) {
+        if (isTvAny(card)) return false;
+        return !!(ids[card.id] || kpWatched[recKey(card.id, false)] || (card.imdb_id && ids[card.imdb_id]));
+      };
+    }
+    function isTvAny(card) {
+      return isCoreSource(card) ? isTv(card) : isTvCard(card);
+    }
     // Замена Recomends.get ядра над списком типа (решение 2).
     function recsGet(type) {
       var isWatched = watchedSet();
@@ -1181,9 +1249,11 @@
       KP.main = function (params, oncomplite, onerror) {
         var shown = {};
         var queue = [];
-        var next = function (resolve, reject) { loadRows(queue, shown, resolve, reject); };
-        mainPortion(shown, function (out, rows) {
+        var isHidden;
+        var next = function (resolve, reject) { loadRows(queue, shown, isHidden, resolve, reject); };
+        mainPortion(shown, function (out, rows, hidden) {
           queue = rows;
+          isHidden = hidden;
           fill(out, next, function (all) {
             if (all.length) oncomplite(all);
             else onerror();
@@ -1577,6 +1647,7 @@
     patchFavorites();
     cub = Lampa.Api.sources.cub;
     tmdb = Lampa.Api.sources.tmdb;
+    migrateNewsOpened();
     Lampa.Listener.follow('full', onFull);
     patchSourceCards();
     patchSeasonBadge();
