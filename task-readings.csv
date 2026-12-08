@@ -36,3 +36,4 @@ pr,change,task_id,start,merged_at,hours,agent_hours,lines,plan_rounds,code_round
 144,torrent-news-row,issue-142,,2026-12-05T19:15:49Z,,,3075,3,1,,,,,,telemetry: no token sample of 10b5ab0c-c845-4301-97cb-7ae553f95f72; telemetry: no token sample of d40cc5b2-2680-4b78-bd57-54af541b6784
 146,torrent-news-opened,issue-145,,2026-12-06T07:28:08Z,,,635,2,1,,,,,,telemetry: no token sample of 454dd6e3-63d9-48ec-a9ad-c18995c44b11
 151,kp-card-trailer-first,issue-150,,2026-12-06T09:17:49Z,,,467,3,1,,,,,,telemetry: no token sample of 54ebde27-1cc2-45a9-9855-6ccc6b112264; telemetry: no token sample of 84acb53b-40c7-4e09-bfc4-8c12b44074e8
+161,kp-main-hide-opened-movies,issue-147,,2026-12-08T18:30:00Z,,,1590,2,2,,,,,,telemetry: no token sample of 5f3d8511-20d1-42dc-a08d-51d08fb82972; telemetry: no token sample of adc2fc57-dcd7-49ef-86a8-31bf40660a82
