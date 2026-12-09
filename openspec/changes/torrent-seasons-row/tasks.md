@@ -5,17 +5,17 @@
 
 ## 1. RED
 
-- [ ] 1.1 `tests/test_torrent_news.py`: двойник `FakeTmdb` получает `search_tv(query)` и
+- [x] 1.1 `tests/test_torrent_news.py`: двойник `FakeTmdb` получает `search_tv(query)` и
   `tv(series_id)` со счётчиком вызовов (решение 5), помощник раздачи сериала с `seasons`. Тесты
   сервиса по таблице «Scenario → test map»; тесты ряда фильмов не меняются.
-- [ ] 1.2 `tests/js/kp-reactions-fix.test.js`: в двойнике ответ сервиса по умолчанию
+- [x] 1.2 `tests/js/kp-reactions-fix.test.js`: в двойнике ответ сервиса по умолчанию
   `{ stale: null, results: [], seasons: [] }`, `seasons: []` в `newsOf` и в ответе «kp rows
   replaced» (он же проверяет место ряда сезонов при непустом `seasons`), тест «torrent news failed:
   noty and error» на `{}` — один Noty на оба ряда; константы `SEASONS_ROW`, `SEASONS_LIST =
   'torrent_seasons'`, `SEASONS_OPENED = 'kp_torrent_seasons_opened'`. Тесты ряда фильмов и памяти
   `kp_opened_movies` (#161) не меняются. Тесты по таблице на
   помощниках `row`, `fullList`, `openSource`, `c.main()`, `setsOf`, `warnedWith`.
-- [ ] 1.3 `agent-process check_red tests/test_torrent_news.py tests/test_plugin_js.py::test_plugin_js`,
+- [x] 1.3 `agent-process check_red tests/test_torrent_news.py tests/test_plugin_js.py::test_plugin_js`,
   коммит RED.
 
 ## 2. Сервис

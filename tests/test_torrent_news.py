@@ -44,7 +44,7 @@ TRACKERS3 = ("rutor", "kinozal", "nnmclub")
 
 def release(name: str, tracker: str, created: str, **fields: Any) -> dict[str, Any]:
     """Раздача в виде `TorrentDetails` JacRed; `fields` — `year`, `quality`, `sid`, `types`,
-    `title`, `original` вместо значений по умолчанию."""
+    `title`, `original`, `seasons` вместо значений по умолчанию (без `seasons` поля нет)."""
     f: dict[str, Any] = {
         "year": 2026,
         "quality": 1080,
@@ -55,7 +55,11 @@ def release(name: str, tracker: str, created: str, **fields: Any) -> dict[str, A
     }
     f.update(fields)
     url = f"http://{tracker}/{name}/{f['year']}/{created}/{f['quality']}/{f['sid']}/{f['title']}"
-    return {
+    extra = {}
+    if f.get("seasons") is not None:
+        extra["seasons"] = list(f["seasons"])
+        url += f"/s{extra['seasons']}"
+    return extra | {
         "trackerName": tracker,
         "types": list(f["types"]),
         "url": url,
@@ -107,13 +111,45 @@ class FakeFeed:
         return item
 
 
-class FakeTmdb:
-    """Ответы по `(query, year)`; без ответа — один результат с `title` = query и новым id."""
+def serial(name: str, created: str, seasons: Any, **kw: Any) -> list:
+    """Раздачи сериала на трёх трекерах; `seasons` `None` — без поля."""
+    kw.setdefault("types", ("serial",))
+    return on_trackers(name, created, seasons=seasons, **kw)
 
-    def __init__(self, answers: dict[tuple[str, int | None], Any] | None = None) -> None:
+
+class FakeTmdb:
+    """`search`: ответы по `(query, year)`; без ответа — один результат с `title` = query и новым
+    id. `search_tv`: ответы по query; без ответа — сериал `name` = query с новым id и
+    `first_air_date` 2026-11-01. `tv`: ответы по id; без ответа — сезоны 0–29 с `air_date`
+    2026-11-01. Исключение в ответе бросается."""
+
+    def __init__(
+        self,
+        answers: dict[tuple[str, int | None], Any] | None = None,
+        tv_answers: dict[str, Any] | None = None,
+        details: dict[int, Any] | None = None,
+    ) -> None:
         self.answers = answers or {}
+        self.tv_answers = tv_answers or {}
+        self.details = details or {}
         self.calls: list[tuple[str, int | None]] = []
+        self.tv_searches: list[str] = []
+        self.tv_calls: list[int] = []
         self.ids: dict[str, int] = {}
+
+    def search_tv(self, query: str) -> list[dict[str, Any]]:
+        self.tv_searches.append(query)
+        if query in self.tv_answers:
+            return list(_raise_or(self.tv_answers[query]))
+        tmdb_id = self.ids.setdefault("tv " + query, 5000 + len(self.ids))
+        return [{"id": tmdb_id, "name": query, "original_name": "", "first_air_date": "2026-11-01"}]
+
+    def tv(self, series_id: int) -> dict[str, Any]:
+        self.tv_calls.append(series_id)
+        if series_id in self.details:
+            return dict(_raise_or(self.details[series_id]))
+        seasons = [{"season_number": n, "air_date": "2026-11-01"} for n in range(30)]
+        return {"id": series_id, "seasons": seasons}
 
     def search(self, query: str, year: int | None) -> list[dict[str, Any]]:
         self.calls.append((query, year))
@@ -128,6 +164,12 @@ class FakeTmdb:
         return [
             {"id": tmdb_id, "title": query, "original_title": "", "release_date": f"{year}-01-01"}
         ]
+
+
+def _raise_or(answer: Any) -> Any:
+    if isinstance(answer, Exception):
+        raise answer
+    return answer
 
 
 class Clock:
@@ -147,6 +189,17 @@ def make(*pages: Any, tmdb: FakeTmdb | None = None, clock: Clock | None = None) 
 
 def titles(news: News) -> list[str]:
     return [card["title"] for card in news.answer()["results"]]
+
+
+def seasons_of(news: News) -> list[tuple[str, int]]:
+    return [(e["card"]["name"], e["season"]) for e in news.answer()["seasons"]]
+
+
+def warned(caplog: pytest.LogCaptureFixture, *needles: str) -> bool:
+    return any(
+        r.levelno == logging.WARNING and all(n in r.getMessage() for n in needles)
+        for r in caplog.records
+    )
 
 
 # --- Опрос JacRed ---
@@ -419,6 +472,239 @@ def test_tmdb_match_remembered() -> None:
     assert news.answer()["results"] == first
 
 
+# --- Сезон-новинка ---
+
+POLAR = {"id": 70, "name": "Полярный", "original_name": "Polar", "first_air_date": "2019-01-01"}
+
+
+def polar_tmdb(air_date: Any = "2026-11-19") -> FakeTmdb:
+    return FakeTmdb(
+        tv_answers={"Полярный": [POLAR]},
+        details={70: {"id": 70, "seasons": [{"season_number": 6, "air_date": air_date}]}},
+    )
+
+
+@pytest.mark.parametrize("kind", ["serial", "multserial", "docuserial", "tvshow"])
+def test_season_on_three_trackers_listed(kind: str) -> None:
+    # relased 2019 не мешает: свежесть сезона — по createTime.
+    news, *_ = make(
+        page(collection("k", *serial("Полярный", "2026-11-20", [6], types=(kind,), year=2019))),
+        tmdb=polar_tmdb(),
+    )
+    news.poll()
+    assert seasons_of(news) == [("Полярный", 6)]
+    assert titles(news) == []
+
+
+def test_pack_counts_for_each_season() -> None:
+    pack = [
+        release("Следопыт", t, "2026-11-25", types=("serial",), seasons=[1, 2])
+        for t in TRACKERS3[:2]
+    ]
+    one = release("Следопыт", "rutracker", "2026-11-25", types=("serial",), seasons=[2])
+    news, *_ = make(page(collection("k", *pack, one)))
+    news.poll()
+    assert seasons_of(news) == [("Следопыт", 2)]
+
+
+@pytest.mark.parametrize("seasons", [[], None])
+def test_no_seasons_is_season_one(seasons: Any) -> None:
+    news, *_ = make(page(collection("k", *serial("Окраина", "2026-11-25", seasons))))
+    news.poll()
+    assert seasons_of(news) == [("Окраина", 1)]
+
+
+def test_season_older_than_window_not_listed() -> None:
+    old = release("Полярный", "rutor", "2026-10-20", types=("serial",), seasons=[3])
+    fresh = [
+        release("Полярный", t, "2026-12-04", types=("serial",), seasons=[3]) for t in TRACKERS3[1:]
+    ]
+    news, *_ = make(page(collection("k", old, *fresh)))
+    news.poll()
+    assert seasons_of(news) == []
+
+
+def test_movie_and_anime_not_seasons() -> None:
+    news, *_ = make(
+        page(
+            collection("a", *serial("Вывоз", "2026-11-25", [1], types=("movie",))),
+            collection("b", *serial("Клинок", "2026-11-25", [1], types=("anime",))),
+            collection("c", *serial("Outpost", "2026-11-25", [1])),
+        )
+    )
+    news.poll()
+    assert seasons_of(news) == []
+
+
+# --- Сопоставление сезона с TMDB ---
+
+
+@pytest.mark.parametrize(
+    ("air_date", "listed"), [("2026-11-19", True), ("2026-09-21", True), ("2026-09-20", False)]
+)
+def test_season_confirmed_by_air_date(air_date: str, listed: bool) -> None:
+    news, *_ = make(
+        page(collection("k", *serial("Полярный", "2026-11-20", [6]))), tmdb=polar_tmdb(air_date)
+    )
+    news.poll()
+    want = [{"season": 6, "card": POLAR}] if listed else []
+    assert news.answer()["seasons"] == want
+
+
+def test_old_season_rejected_not_retried(caplog: pytest.LogCaptureFixture) -> None:
+    tmdb = FakeTmdb(details={5000: {"seasons": [{"season_number": 4, "air_date": "2020-03-01"}]}})
+    news, _, _, clock = make(
+        page(collection("k", *serial("Король Шакир", "2026-11-25", [4]))), tmdb=tmdb
+    )
+    with caplog.at_level(logging.WARNING):
+        news.poll()
+    assert seasons_of(news) == []
+    assert warned(caplog, "Король Шакир", "4")
+    calls = (len(tmdb.tv_searches), len(tmdb.tv_calls))
+    clock.now += timedelta(hours=25)
+    news.poll()
+    assert (len(tmdb.tv_searches), len(tmdb.tv_calls)) == calls
+
+
+def test_first_season_uses_first_air_date() -> None:
+    okraina = {"id": 8, "name": "Окраина", "original_name": "", "first_air_date": "2026-11-24"}
+    tmdb = FakeTmdb(tv_answers={"Окраина": [okraina]})
+    news, *_ = make(page(collection("k", *serial("Окраина", "2026-11-25", [1]))), tmdb=tmdb)
+    news.poll()
+    assert news.answer()["seasons"] == [{"season": 1, "card": okraina}]
+    assert tmdb.tv_calls == []
+
+
+def test_pack_seasons_share_tmdb_requests() -> None:
+    news, _, tmdb, _ = make(page(collection("k", *serial("Следопыт", "2026-11-25", [1, 2, 3]))))
+    news.poll()
+    assert sorted(seasons_of(news)) == [("Следопыт", 1), ("Следопыт", 2), ("Следопыт", 3)]
+    assert tmdb.tv_searches == ["Следопыт"]
+    assert len(tmdb.tv_calls) == 1
+
+
+@pytest.mark.parametrize(
+    ("number", "first_air_date", "seasons"),
+    [
+        (2, "2026-11-01", [{"season_number": 1, "air_date": "2010-01-01"}]),
+        (2, "2026-11-01", [{"season_number": 2, "air_date": None}]),
+        (1, None, []),
+    ],
+)
+def test_missing_season_or_air_date_rejected(
+    number: int, first_air_date: Any, seasons: list, caplog: pytest.LogCaptureFixture
+) -> None:
+    found = {"id": 9, "name": "Следопыт", "original_name": "", "first_air_date": first_air_date}
+    tmdb = FakeTmdb(tv_answers={"Следопыт": [found]}, details={9: {"seasons": seasons}})
+    news, _, _, clock = make(
+        page(collection("k", *serial("Следопыт", "2026-11-25", [number]))), tmdb=tmdb
+    )
+    with caplog.at_level(logging.WARNING):
+        news.poll()
+    assert seasons_of(news) == []
+    assert warned(caplog, "Следопыт", str(number))
+    calls = len(tmdb.tv_searches)
+    clock.now += timedelta(hours=1)
+    news.poll()
+    assert len(tmdb.tv_searches) == calls
+    clock.now += timedelta(hours=24)
+    news.poll()
+    assert len(tmdb.tv_searches) > calls
+
+
+def test_second_candidate_accepted() -> None:
+    old = {"id": 1, "name": "Следопыт", "original_name": "", "first_air_date": "2010-01-01"}
+    new = {"id": 2, "name": "Следопыт", "original_name": "", "first_air_date": "2026-01-01"}
+    tmdb = FakeTmdb(
+        tv_answers={"Следопыт": [old, new]},
+        details={
+            1: {"seasons": [{"season_number": 1, "air_date": "2010-01-01"}]},
+            2: {"seasons": [{"season_number": 2, "air_date": "2026-11-22"}]},
+        },
+    )
+    news, *_ = make(page(collection("k", *serial("Следопыт", "2026-11-25", [2]))), tmdb=tmdb)
+    news.poll()
+    assert news.answer()["seasons"] == [{"season": 2, "card": new}]
+
+
+def test_season_match_by_original_name() -> None:
+    other = {"id": 3, "name": "Другая", "original_name": "Other", "first_air_date": "2026-11-20"}
+    woman = {
+        "id": 9,
+        "name": "Всё ещё женщина",
+        "original_name": "Still a Woman",
+        "first_air_date": "2026-11-20",
+    }
+    tmdb = FakeTmdb(tv_answers={"Все еше женшина": [other], "Still a Woman": [other, woman]})
+    releases = serial("Все еше женшина", "2026-11-25", [1], original="Still a Woman")
+    news, *_ = make(page(collection("k", *releases)), tmdb=tmdb)
+    news.poll()
+    assert news.answer()["seasons"] == [{"season": 1, "card": woman}]
+    assert tmdb.tv_searches == ["Все еше женшина", "Still a Woman"]
+
+
+def test_season_tmdb_error_logs_and_marks_stale(caplog: pytest.LogCaptureFixture) -> None:
+    tmdb = polar_tmdb()
+    good = tmdb.details[70]
+    tmdb.details[70] = TmdbError("HTTP 429")
+    news, _, _, clock = make(
+        page(collection("k", *serial("Полярный", "2026-11-20", [6]))), tmdb=tmdb
+    )
+    with caplog.at_level(logging.ERROR):
+        news.poll()
+    answer = news.answer()
+    assert answer["seasons"] == []
+    assert "TMDB" in answer["stale"]
+    assert any(r.levelno == logging.ERROR and "429" in r.getMessage() for r in caplog.records)
+    tmdb.details[70] = good
+    clock.now += timedelta(hours=1)
+    news.poll()
+    assert seasons_of(news) == [("Полярный", 6)]
+    assert news.answer()["stale"] is None
+
+
+def test_same_series_season_listed_once() -> None:
+    husband = {
+        "id": 5,
+        "name": "Плетёный муж",
+        "original_name": "Wicker Husband",
+        "first_air_date": "2025-01-01",
+    }
+    tmdb = FakeTmdb(
+        tv_answers={
+            "Плетёный муж": [husband],
+            "Плетеный муж: новая жизнь": [],
+            "Wicker Husband": [husband],
+        },
+        details={5: {"seasons": [{"season_number": 2, "air_date": "2026-11-20"}]}},
+    )
+    other = serial("Плетеный муж: новая жизнь", "2026-11-26", [2], original="Wicker Husband")
+    news, *_ = make(
+        page(
+            collection("a", *serial("Плетёный муж", "2026-11-25", [2])),
+            collection("b", *other),
+        ),
+        tmdb=tmdb,
+    )
+    news.poll()
+    assert news.answer()["seasons"] == [{"season": 2, "card": husband}]
+
+
+# --- Порядок сезонов ---
+
+
+def test_seasons_order_by_weight_then_first() -> None:
+    news, *_ = make(
+        page(
+            collection("a", *serial("Альфа", "2026-11-10", [2], sid=100)),
+            collection("b", *serial("Бета", "2026-11-20", [2], sid=100)),
+            collection("c", *serial("Гамма", "2026-11-30", [2], sid=17)),
+        )
+    )
+    news.poll()
+    assert seasons_of(news) == [("Бета", 2), ("Альфа", 2), ("Гамма", 2)]
+
+
 # --- Ответ со списком ---
 
 
@@ -447,12 +733,14 @@ def test_news_returns_list_with_cors() -> None:
         {
             ("Кит", 2026): [{"id": 11, "title": "Кит"}],
             ("Фьорд", 2026): [{"id": 22, "title": "Фьорд"}],
-        }
+        },
+        {"Полярный": [POLAR]},
     )
     news, *_ = make(
         page(
             collection("a", *on_trackers("Фьорд", "2026-11-25", sid=5)),
             collection("b", *on_trackers("Кит", "2026-11-25", sid=50)),
+            collection("c", *serial("Полярный", "2026-11-25", [3])),
         ),
         tmdb=tmdb,
     )
@@ -464,6 +752,7 @@ def test_news_returns_list_with_cors() -> None:
     assert body == {
         "stale": None,
         "results": [{"id": 11, "title": "Кит"}, {"id": 22, "title": "Фьорд"}],
+        "seasons": [{"season": 3, "card": POLAR}],
     }
 
 
@@ -473,6 +762,7 @@ def test_news_empty_before_first_poll() -> None:
         status, _, body = http_get(base + "/news")
     assert status == 200
     assert body["results"] == []
+    assert body["seasons"] == []
     assert "first poll" in body["stale"]
 
 
@@ -626,3 +916,29 @@ def test_key_not_in_error_log(status: int, body: bytes, caplog: pytest.LogCaptur
 def test_jacred_adapter_maps_refused_connection() -> None:
     with pytest.raises(FeedError):
         HttpJacRed(f"http://127.0.0.1:{closed_port()}").page(1)
+
+
+def test_tmdb_tv_adapter_paths() -> None:
+    body = json.dumps({"results": [{"id": 70}], "id": 70, "seasons": []}).encode()
+    with tmdb_stub(200, body) as (base, paths):
+        tmdb = HttpTmdb(SECRET, base)
+        assert tmdb.search_tv("Полярный") == [{"id": 70}]
+        assert tmdb.tv(70)["id"] == 70
+    search, details = (urlsplit(p) for p in paths)
+    assert (search.path, details.path) == ("/search/tv", "/tv/70")
+    assert parse_qs(search.query) == {
+        "api_key": [SECRET],
+        "language": ["ru-RU"],
+        "query": ["Полярный"],
+    }
+    assert parse_qs(details.query) == {"api_key": [SECRET], "language": ["ru-RU"]}
+
+
+def test_tmdb_tv_adapter_error_hides_key(caplog: pytest.LogCaptureFixture) -> None:
+    with tmdb_stub(429, b"{}") as (base, _), caplog.at_level(logging.DEBUG):
+        tmdb = HttpTmdb(SECRET, base)
+        with pytest.raises(TmdbError) as search:
+            tmdb.search_tv("Полярный")
+        with pytest.raises(TmdbError) as details:
+            tmdb.tv(70)
+    assert SECRET not in str(search.value) + str(details.value) + caplog.text
