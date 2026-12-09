@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Живая проверка новинок на торрентах (change torrent-news-row): сервис tools/torrent_news.py в
-# chroot и ряд «Новинки на торрентах» плагина plugins/kp-reactions-fix.js. Шаги:
+# chroot и ряды «Новинки на торрентах» и «Новые сезоны на торрентах» плагина
+# plugins/kp-reactions-fix.js. Шаги:
 #   service — sync API JacRed и GET /news изнутри chroot (spec torrent-news-service);
 #   lan     — JacRed не отвечает в домашнюю сеть (listenip 127.0.0.1);
-#   home    — ряд в первой порции Главной KP (spec kp-main-torrent-news-row);
-#   more    — 1-я страница «Ещё» = первые 20 ответа сервиса.
+#   home    — оба ряда в первой порции Главной KP (spec kp-main-torrent-news-row,
+#             kp-main-torrent-seasons-row);
+#   more    — 1-я страница «Ещё» каждого ряда = первые 20 записей его поля ответа сервиса;
+#   opened  — открытый из ряда сезон уходит из ряда, в «Ещё» остаётся (память возвращается).
 # Открытый фильм уходит из ряда — tests/live/opened-movies.sh.
 # Аргументы — шаги по именам, без аргументов — все. Код выхода — итог: JS-шаг бросает исключение ->
 # cdp.py выходит с 1 -> set -e.
@@ -18,7 +21,7 @@ cd "$(dirname "$0")/../.."
 DIR=tests/live/torrent-news
 source tests/live/lib.sh
 JACRED_LAN=${JACRED_LAN:-http://${UGOOS%:*}:9117/}
-all='service lan home more'
+all='service lan home more opened'
 steps=${*:-$all}
 
 for s in $steps; do
@@ -36,12 +39,18 @@ for s in $steps; do
       echo "ok: $JACRED_LAN — отказ"
       ;;
     home)
-      echo "== home: ряд в первой порции Главной"
+      echo "== home: ряды в первой порции Главной"
       settled_step home "ряд дважды собран до конца прохода по KP-истории"
       ;;
     more)
-      echo "== more: 1-я страница «Ещё»"
-      step more
+      echo "== more: 1-я страница «Ещё» новинок"
+      step more "var FIELD = 'results', ROW_URL = NEWS_URL;"
+      echo "== more: 1-я страница «Ещё» сезонов"
+      step more "var FIELD = 'seasons', ROW_URL = SEASONS_URL;"
+      ;;
+    opened)
+      echo "== opened: открытый сезон уходит из ряда"
+      step opened
       ;;
     *)
       echo "неизвестный шаг: $s ($all)" >&2

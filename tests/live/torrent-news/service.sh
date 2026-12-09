@@ -32,6 +32,16 @@ if not isinstance(results, list) or not results:
 bad = [r for r in results if not r.get('id') or not r.get('title')]
 if bad:
     sys.exit('FAIL: /news без id или title: ' + json.dumps(bad[:3], ensure_ascii=False))
+seasons = news.get('seasons')
+if not isinstance(seasons, list) or not seasons:
+    sys.exit('FAIL: /news seasons пуст')
+bad = [
+    s for s in seasons
+    if type(s.get('season')) is not int or not isinstance(s.get('card'), dict)
+    or not s['card'].get('id') or not s['card'].get('name')
+]
+if bad:
+    sys.exit('FAIL: /news seasons без целого season или карточки с id и name: ' + json.dumps(bad[:3], ensure_ascii=False))
 print('ok: sync — коллекций', len(cols), 'nextread', sync['nextread'], '; /news —', len(results), 'фильмов, первый',
-      results[0]['title'])
+      results[0]['title'], ';', len(seasons), 'сезонов, первый', seasons[0]['card']['name'], seasons[0]['season'])
 EOF

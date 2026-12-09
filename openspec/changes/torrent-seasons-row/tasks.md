@@ -43,14 +43,14 @@
 
 ## 4. Живая проверка и доки
 
-- [ ] 4.1 `tests/live/torrent-news/more.js` принимает поле ответа и `url` ряда, новый
+- [x] 4.1 `tests/live/torrent-news/more.js` принимает поле ответа и `url` ряда, новый
   `tests/live/torrent-news/opened.js` — открытый сезон (решение 8); `tests/live/torrent-news.sh`
   запускает `more` для обоих рядов и шаг `opened`, `home` проверяет место ряда сезонов; `service.sh` проверяет `seasons` (целый
   `season`, у карточки `id` и `name`). `tests/live/lib.js`: `SEASONS_URL = 'torrent_seasons'`;
   `tests/live/kp-history-recs/main-recs.js`: ряды рекомендаций за последним из «Сейчас смотрят»,
   `NEWS_URL` и `SEASONS_URL`. Проверка: `node --check tests/live/kp-history-recs/main-recs.js`, `bash -n tests/live/torrent-news.sh`,
   `node --check tests/live/torrent-news/opened.js tests/live/torrent-news/more.js`.
-- [ ] 4.2 docs/jacred-on-ugoos.md (сервис новинок: поле `seasons`, `tv/{id}`) и
+- [x] 4.2 docs/jacred-on-ugoos.md (сервис новинок: поле `seasons`, `tv/{id}`) и
   docs/lampa-config-review.md (описание плагина: ряд сезонов, ключ `kp_torrent_seasons_opened`).
   Проверка: `python scripts/ci_check.py --only links`. Коммит группы.
 
