@@ -143,8 +143,8 @@ test('isExternal table', () => {
   const collector = 'collector.example';
   const internal = ['localhost', '127.0.0.1', '10.1.2.3', '172.16.0.1', '172.31.255.255', '192.168.10.5', collector];
   const external = ['172.15.0.1', '172.32.0.1', 'api.themoviedb.org'];
-  for (const host of internal) assert.strictEqual(isExternal('http://' + host + '/x', collector), false, host);
-  for (const host of external) assert.strictEqual(isExternal('http://' + host + '/x', collector), true, host);
+  for (const host of internal) assert.strictEqual(isExternal(host, collector), false, host);
+  for (const host of external) assert.strictEqual(isExternal(host, collector), true, host);
 });
 
 test('rejected fetch sends status 0 and rethrows', async () => {
@@ -158,9 +158,9 @@ test('rejected fetch sends status 0 and rethrows', async () => {
 });
 
 test('path drops query and masks token segments', () => {
-  assert.strictEqual(cleanPath('https://beta.l-vid.online/on/js/AbCdEfGhIjKlMnOpQrStUv12?x=1'), '/on/js/:token');
-  assert.strictEqual(cleanPath('https://kinopoiskapiunofficial.tech/api/v2.2/films/301'), '/api/v2.2/films/301');
-  assert.strictEqual(cleanPath('https://api.themoviedb.org/3/movie/1?api_key=k'), '/3/movie/1');
+  assert.strictEqual(cleanPath(new URL('https://beta.l-vid.online/on/js/AbCdEfGhIjKlMnOpQrStUv12?x=1')), '/on/js/:token');
+  assert.strictEqual(cleanPath(new URL('https://kinopoiskapiunofficial.tech/api/v2.2/films/301')), '/api/v2.2/films/301');
+  assert.strictEqual(cleanPath(new URL('https://api.themoviedb.org/3/movie/1?api_key=k')), '/3/movie/1');
 });
 
 test('event carries active component as view', async () => {
@@ -185,4 +185,5 @@ test('polyfill adds globalThis and flatMap, keeps flat', () => {
   assert.strictEqual(win.globalThis, win);
   assert.strictEqual(JSON.stringify(vm.runInContext('[1, 2].flatMap(x => [x, x])', ctx)), '[1,1,2,2]');
   assert.strictEqual(vm.runInContext('Array.prototype.flat', ctx), flat);
+  assert.strictEqual(vm.runInContext('Object.keys(Array.prototype).length', ctx), 0);
 });

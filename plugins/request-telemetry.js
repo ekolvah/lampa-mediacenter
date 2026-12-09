@@ -4,7 +4,7 @@
   // Телеметрия запросов Lampa к внешним сервисам (issue #160, docs/external-quotas.md): каждый
   // завершённый fetch/XHR к внешнему хосту уходит в Grafana Cloud событием Faro `request` с
   // методом, хостом, путём без секретов, статусом, длительностью и экраном Lampa. По этим событиям
-  // считается расход квот по экранам и срабатывает оповещение о 402/429.
+  // считается расход квот по экранам; 402/429 видны на дашборде.
   //
   // Перехват ставится синхронно при загрузке плагина (он первый в списке plugins): запросы
   // Главной уходят раньше, чем загрузится SDK, и копятся до initializeFaro. URL сборщика —
@@ -23,7 +23,8 @@
     if (!('globalThis' in win)) win.globalThis = win;
     var proto = win.Array.prototype;
     if (!proto.flatMap) {
-      proto.flatMap = function (fn, thisArg) {
+      // Неперечисляемый, как родной: иначе for…in по массивам Lampa увидит flatMap.
+      Object.defineProperty(proto, 'flatMap', { writable: true, configurable: true, value: function (fn, thisArg) {
         var out = [];
         for (var i = 0; i < this.length; i++) {
           var r = fn.call(thisArg, this[i], i, this);
@@ -31,18 +32,13 @@
           else out.push(r);
         }
         return out;
-      };
+      } });
     }
-  }
-
-  function hostOf(url) {
-    return new URL(url).hostname.toLowerCase();
   }
 
   // Локальная сеть и сам сборщик — не внешние: у первых нет квоты, отправки второго иначе
   // порождали бы события о самих себе (транспорт Faro ходит через тот же window.fetch).
-  function isExternal(url, collectorHost) {
-    var host = hostOf(url);
+  function isExternal(host, collectorHost) {
     if (!host || host === 'localhost' || host === collectorHost) return false;
     var ip = host.match(/^(\d+)\.(\d+)\.\d+\.\d+$/);
     if (!ip) return true;
@@ -51,8 +47,8 @@
   }
 
   // Без строки запроса (ключи вида api_key) и с маской длинных сегментов (токены в пути).
-  function cleanPath(url) {
-    return new URL(url).pathname.split('/').map(function (seg) {
+  function cleanPath(u) {
+    return u.pathname.split('/').map(function (seg) {
       return TOKEN.test(seg) ? ':token' : seg;
     }).join('/');
   }
@@ -64,7 +60,7 @@
     if (origFetch) {
       win.fetch = function (input, init) {
         var t0 = Date.now();
-        var url = typeof input === 'string' ? input : String(input && input.url || input);
+        var url = String(input && input.url || input);
         var method = (init && init.method) || (input && input.method) || 'GET';
         return origFetch.apply(win, arguments).then(function (resp) {
           record(method, url, resp.status, Date.now() - t0);
@@ -107,7 +103,7 @@
       return;
     }
     var collectorHost;
-    try { collectorHost = hostOf(url); } catch (e) {
+    try { collectorHost = new URL(url).hostname; } catch (e) {
       con.error(PREFIX + 'request_telemetry_url не адрес: ' + e.message);
       st.state = 'failed';
       return;
@@ -119,11 +115,11 @@
     polyfill(win);
     wrap(win, function (method, rawUrl, status, ms) {
       if (st.state === 'failed') return;
-      var abs;
-      try { abs = new URL(rawUrl, win.location && win.location.href).href; } catch (e) { return; }
-      if (!isExternal(abs, collectorHost)) return;
+      var u;
+      try { u = new URL(rawUrl, win.location && win.location.href); } catch (e) { return; }
+      if (!isExternal(u.hostname, collectorHost)) return;
       var ev = {
-        method: String(method).toUpperCase(), host: hostOf(abs), path: cleanPath(abs),
+        method: String(method).toUpperCase(), host: u.hostname, path: cleanPath(u),
         status: String(status), ms: String(Math.round(ms)), view: viewOf(Lampa)
       };
       if (faro) faro.api.pushEvent('request', ev);
@@ -165,7 +161,7 @@
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
-      SDK: SDK, polyfill: polyfill, isExternal: isExternal, cleanPath: cleanPath, wrap: wrap, start: start
+      SDK: SDK, polyfill: polyfill, isExternal: isExternal, cleanPath: cleanPath, start: start
     };
     return;
   }
