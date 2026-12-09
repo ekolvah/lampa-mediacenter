@@ -20,16 +20,16 @@
 
 ## 2. Сервис
 
-- [ ] 2.1 `tools/torrent_news.py`: запись `Releases` и вид списка `Kind` (решение 3): отбор,
+- [x] 2.1 `tools/torrent_news.py`: запись `Releases` и вид списка `Kind` (решение 3): отбор,
   ключ записи, поиск, ключ склейки; виды «фильмы» (нынешнее поведение) и «сезоны» (`SERIES_TYPES` =
   `serial`, `multserial`, `docuserial`, `tvshow`; пак — каждому сезону, пустой `seasons` — 1).
   Один проход коллекции с `_quality`; память записей и сопоставлений по виду, `_merged` чистит обе.
   Проверка: `python -m pytest tests/test_torrent_news.py`.
-- [ ] 2.2 `HttpTmdb._get` и `search_tv`/`tv` (решение 5); `_search` с полями вида; сопоставление
+- [x] 2.2 `HttpTmdb._get` и `search_tv`/`tv` (решение 5); `_search` с полями вида; сопоставление
   сезона: дата сезона 1 из `first_air_date`, 2+ из `tv/{id}`, порог −60 дней, перебор кандидатов,
   окончательный отказ по старой дате, кэш запросов на один `_rebuild` (решение 4). Проверка:
   `python -m pytest tests/test_torrent_news.py`.
-- [ ] 2.3 `answer()` отдаёт `seasons: [{season, card}]`, пустой до первого опроса; общий `stale`.
+- [x] 2.3 `answer()` отдаёт `seasons: [{season, card}]`, пустой до первого опроса; общий `stale`.
   Проверка: `python -m pytest tests/test_torrent_news.py`. Коммит группы.
 
 ## 3. Плагин
