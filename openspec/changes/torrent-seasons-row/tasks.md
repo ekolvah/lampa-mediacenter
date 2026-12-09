@@ -34,10 +34,10 @@
 
 ## 3. Плагин
 
-- [ ] 3.1 `plugins/kp-reactions-fix.js`: описания торрент-рядов (решение 6); `fetchNews` хранит
+- [x] 3.1 `plugins/kp-reactions-fix.js`: описания торрент-рядов (решение 6); `fetchNews` хранит
   весь ответ; строитель торрент-рядов и `torrentList(spec)` вместо `newsRows`/`newsList`; источник
   `mainPortion` между `rows.build` и `recsRows`; `listHandlers` по `url` описаний.
-- [ ] 3.2 Память `kp_torrent_seasons_opened` (решение 7): чтение с `console.warn` на не массив,
+- [x] 3.2 Память `kp_torrent_seasons_opened` (решение 7): чтение с `console.warn` на не массив,
   запись из обёртки `full` при методе `tv`. Абзац шапки плагина про ряд сезонов.
   Проверка: `node --test tests/js/kp-reactions-fix.test.js`. Коммит группы.
 
