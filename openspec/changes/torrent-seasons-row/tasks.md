@@ -123,4 +123,6 @@
 | kp-main-recommendations | Проход закончился после прихода порции | «main waits for history pass» (без изменений) |
 | kp-main-recommendations | Проход уже закончился | «main not delayed after pass» (без изменений) |
 | kp-main-recommendations | Проход не успел | «recs incomplete after deadline» (без изменений) |
+| kp-main-recommendations | Открытый фильм не в ряду | «recs row hides opened film» (без изменений) |
+| kp-main-recommendations | Все фильмы открыты | «recs row all opened: no row, warn» (без изменений) |
 | kp-main-recommendations | Ряды на приставке | live, `tests/live/main-recs.sh` (задача 6.2) |
