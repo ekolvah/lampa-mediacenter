@@ -12,7 +12,8 @@
   `{ stale: null, results: [], seasons: [] }`, `seasons: []` в `newsOf` и в ответе «kp rows
   replaced» (он же проверяет место ряда сезонов при непустом `seasons`), тест «torrent news failed:
   noty and error» на `{}` — один Noty на оба ряда; константы `SEASONS_ROW`, `SEASONS_LIST =
-  'torrent_seasons'`, `SEASONS_OPENED = 'kp_torrent_seasons_opened'`. Тесты по таблице на
+  'torrent_seasons'`, `SEASONS_OPENED = 'kp_torrent_seasons_opened'`. Тесты ряда фильмов и памяти
+  `kp_opened_movies` (#161) не меняются. Тесты по таблице на
   помощниках `row`, `fullList`, `openSource`, `c.main()`, `setsOf`, `warnedWith`.
 - [ ] 1.3 `agent-process check_red tests/test_torrent_news.py tests/test_plugin_js.py::test_plugin_js`,
   коммит RED.
@@ -34,18 +35,17 @@
 ## 3. Плагин
 
 - [ ] 3.1 `plugins/kp-reactions-fix.js`: описания торрент-рядов (решение 6); `fetchNews` хранит
-  весь ответ и сам сообщает о сбое запроса; `torrentRows(spec)` и `torrentList(spec)` вместо
-  `newsRows`/`newsList`; источники `mainPortion` — по описаниям между `rows.build` и `recsRows`;
-  `listHandlers` по `url` описаний.
-- [ ] 3.2 `readOpened(spec)`/`markOpened(spec, card)` вместо `readNewsOpened`/`markNewsOpened`
-  (решение 7), вызов из обёртки `full` по каждому описанию. Абзац шапки плагина про ряд сезонов.
+  весь ответ; строитель торрент-рядов и `torrentList(spec)` вместо `newsRows`/`newsList`; источник
+  `mainPortion` между `rows.build` и `recsRows`; `listHandlers` по `url` описаний.
+- [ ] 3.2 Память `kp_torrent_seasons_opened` (решение 7): чтение с `console.warn` на не массив,
+  запись из обёртки `full` при методе `tv`. Абзац шапки плагина про ряд сезонов.
   Проверка: `node --test tests/js/kp-reactions-fix.test.js`. Коммит группы.
 
 ## 4. Живая проверка и доки
 
-- [ ] 4.1 `tests/live/torrent-news/opened.js` и `more.js` принимают поле ответа, `url` ряда, ключ
-  памяти и `keyOf` (решение 8); `tests/live/torrent-news.sh` запускает `home`, `more` и `opened`
-  для обоих рядов, `home` проверяет место ряда сезонов; `service.sh` проверяет `seasons` (целый
+- [ ] 4.1 `tests/live/torrent-news/more.js` принимает поле ответа и `url` ряда, новый
+  `tests/live/torrent-news/opened.js` — открытый сезон (решение 8); `tests/live/torrent-news.sh`
+  запускает `more` для обоих рядов и шаг `opened`, `home` проверяет место ряда сезонов; `service.sh` проверяет `seasons` (целый
   `season`, у карточки `id` и `name`). `tests/live/lib.js`: `SEASONS_URL = 'torrent_seasons'`;
   `tests/live/kp-history-recs/main-recs.js`: ряды рекомендаций за последним из «Сейчас смотрят»,
   `NEWS_URL` и `SEASONS_URL`. Проверка: `node --check tests/live/kp-history-recs/main-recs.js`, `bash -n tests/live/torrent-news.sh`,

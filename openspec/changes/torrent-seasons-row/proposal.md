@@ -78,18 +78,17 @@ JacRed, причём каждая изменённая коллекция при
 
 ## Impact
 
-- Добавленных файлов нет.
+- Добавлен `tests/live/torrent-news/opened.js`: открытый сезон уходит из ряда.
 - Изменены файлы:
   - `tools/torrent_news.py`
   - `tests/test_torrent_news.py`
   - `plugins/kp-reactions-fix.js`
   - `tests/js/kp-reactions-fix.test.js`
-  - `tests/live/torrent-news.sh`: шаги `home`, `more`, `opened` для обоих рядов
+  - `tests/live/torrent-news.sh`: шаг `more` для обоих рядов, шаг `opened`
   - `tests/live/torrent-news/home.js`: место ряда сезонов
   - `tests/live/lib.js`: константа `SEASONS_URL`
   - `tests/live/kp-history-recs/main-recs.js`: ряды рекомендаций за рядом сезонов
-  - `tests/live/torrent-news/more.js`, `tests/live/torrent-news/opened.js`: поле ответа, ряд и ключ
-    памяти — параметры
+  - `tests/live/torrent-news/more.js`: поле ответа и ряд — параметры
   - `tests/live/torrent-news/service.sh`: в ответе есть массив `seasons`
   - `docs/jacred-on-ugoos.md`: что сервис отдаёт сезоны, формат ответа
   - `docs/lampa-config-review.md`: описание плагина
