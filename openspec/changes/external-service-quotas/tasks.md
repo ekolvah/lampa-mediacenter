@@ -57,7 +57,7 @@
 - [x] 4.1 Пользователь заводит приложение Faro в Grafana Cloud (Frontend Observability → новое
   приложение `lampa`, разрешённый CORS-origin `http://lampa.mx`) и даёт агенту URL сборщика —
   агент сам приложение не создаёт. URL в чат не повторять, в файлы — не писать.
-- [ ] 4.2 Одна сессия на приставке, только после «можно» пользователя, когда ничего не смотрят:
+- [x] 4.2 Одна сессия на приставке, только после «можно» пользователя, когда ничего не смотрят:
   - до сессии — `git push -u origin HEAD`: без пуша jsDelivr отдаст 404 на `@<sha ветки>`;
   - снапшот `<дата>_request-telemetry-<sha>` по docs/snapshots-convention.md;
   - одним `tools/cdp.py --batch` по рецепту tools/README.md (`plugins_before` → правка → `reload`):
@@ -74,7 +74,7 @@
     ключей без значений, сравнение с 2026-11-21 (0.43M символов,
     `openspec/changes/archive/2026-11-21-kp-split-recommendations/design.md`);
   - в конце один рестарт процесса и `screencap` Главной (tools/README.md, «Осторожно» у `cdp.py`).
-- [ ] 4.3 Сразу после 4.2: `query_loki_logs` по `grafanacloud-logs` с `limit` 5 — метки и поля
+- [x] 4.3 Сразу после 4.2: `query_loki_logs` по `grafanacloud-logs` с `limit` 5 — метки и поля
   события `request` на реальной строке; пусто — один повтор, снова пусто — URL или CORS-origin
   неверны, вернуться к 4.1. По окнам 4.2 — метрические запросы `sum by (view, host, status)
   (count_over_time(...))` и `sum by (host, path)` за всё время — нет ли в путях токена другой
