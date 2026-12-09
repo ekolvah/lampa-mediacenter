@@ -10,10 +10,10 @@
 
 | Сервис (хост) | Кто зовёт | Лимит (первоисточник) | Наш расход по сценариям | Что видно при исчерпании | Как обнаружить |
 | --- | --- | --- | --- | --- | --- |
-| Кинопоиск, `kinopoiskapiunofficial.tech` | `kp_source.js`, `kp-reactions-fix.js` | <лимит> | <замер> | <по коду> | оповещение «Квота» |
-| Прокси Кинопоиска, `cors.kp556.workers.dev` | `kp_source.js` при 429/451/0 | <лимит> | <замер> | <по коду> | оповещение «Квота» |
-| TMDB | движок Lampa | ~40 запросов/с, при превышении `429` ([rate limiting](https://developer.themoviedb.org/docs/rate-limiting)); суточной квоты нет | <замер> | <по коду> | оповещение «Квота» |
-| `localStorage` WebView | движок и плагины | 5 МиБ на origin, сверх — `QuotaExceededError` ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria)) | <замер> | <по коду> | замер через `tools/cdp.py` |
+| Кинопоиск, `kinopoiskapiunofficial.tech` | `kp_source.js`, `kp-reactions-fix.js` | новым ключам — 500 запросов в сутки ([главная сервиса](https://kinopoiskapiunofficial.tech/)), 25 запросов/с ([OpenAPI](https://kinopoiskapiunofficial.tech/documentation/api/openapi.json)); лимит зашитых в `kp_source.js` ключей неизвестен — его видит только владелец ключа | <замер> | см. [Кинопоиск](#кинопоиск) | оповещение «Квота» |
+| Прокси Кинопоиска, `cors.kp556.workers.dev` | `kp_source.js` при 429/451/0 | неизвестен: у прокси свой зашитый ключ Кинопоиска, лимиты владельца прокси не опубликованы | <замер> | то же, что у Кинопоиска | оповещение «Квота» |
+| TMDB | движок Lampa | ~40 запросов/с, при превышении `429` ([rate limiting](https://developer.themoviedb.org/docs/rate-limiting)); суточной квоты нет | <замер> | запрос падает с `429` |  оповещение «Квота» |
+| `localStorage` WebView | движок и плагины | 5 МиБ на origin, сверх — `QuotaExceededError` ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria)) | <замер> | запись в `Lampa.Storage` не сохраняется | замер через `tools/cdp.py` |
 
 Сценарии: Главная, «Ещё», карточка, поиск; экран — атрибут `view` события (компонент активной
 активности Lampa).
@@ -31,13 +31,25 @@
 `status 0`, и прокси включается. Ответ `401` того же API несёт `Access-Control-Allow-Origin: *`;
 для `402` это допущение до первого `402` в данных телеметрии.
 
+Что видно при `402`: запросы `kp_source.js` тихие (`network.silent`, `kp_source.js` стр. 86–102),
+уведомления нет. Ряд Главной KP, у которого не пришла ни одна страница, не показывается
+([kp-reactions-fix.js:811](../plugins/kp-reactions-fix.js#L811)); если не собрался ни один ряд,
+Главная KP получает ошибку вместо рядов ([kp-reactions-fix.js:1259](../plugins/kp-reactions-fix.js#L1259));
+карточка KP не открывается — ошибка `kp_source` уходит движку как есть
+([kp-reactions-fix.js:647](../plugins/kp-reactions-fix.js#L647)). Номера строк `kp_source.js` — по
+[nb557.github.io/plugins/kp_source.js](https://nb557.github.io/plugins/kp_source.js) на 2026-12-09.
+
 Остаток квоты API показывает только по своему ключу (`GET /api/v1/api_keys/{apiKey}`). Общими
 ключами `kp_source` его не запрашиваем: это использование чужого ключа в обход плагина.
 
 ## Сервисы вне WebView
 
 - Синхронизация JacRed, сервисы трейлеров и новинок, их `run.log` и счётчики ошибок —
-  [jacred-on-ugoos.md](jacred-on-ugoos.md).
+  [jacred-on-ugoos.md](jacred-on-ugoos.md). Лимит сервера синхронизации в
+  [README JacRed](https://github.com/jacred-fdb/jacred) не указан.
+- `yt-dlp` (трейлеры): YouTube ограничивает гостевые сессии ~300 видео в час, сверх — «This
+  content isn't available, try again later»
+  ([вики yt-dlp, раздел YouTube](https://github.com/yt-dlp/yt-dlp/wiki/Extractors)).
 - `429` TMDB у сервиса новинок — [спека torrent-news-service](../openspec/specs/torrent-news-service/spec.md);
   ~40 запросов/с и ~100 поисков на старт —
   [design torrent-news-row](../openspec/changes/archive/2026-12-05-torrent-news-row/design.md).
