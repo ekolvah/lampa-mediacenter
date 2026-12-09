@@ -7,7 +7,7 @@
 `integrity` по закреплённому хешу и `crossorigin="anonymous"`, и после загрузки вызвать
 `initializeFaro` с этим URL, приложением `lampa`, инструментом `SessionInstrumentation` и
 `sessionTracking` `{enabled: true, persistent: false}`. Состояние SHALL быть в
-`window.request_telemetry`: `state` — `on`, `off` или `failed`, `pending` — число накопленных
+`window.request_telemetry`: `state` — `loading` (SDK грузится), `on`, `off` или `failed`, `pending` — число накопленных
 неотправленных событий.
 
 #### Scenario: URL задан

@@ -21,17 +21,17 @@
 
 ## 2. Плагин
 
-- [ ] 2.1 `polyfill`, `isExternal`, `cleanPath`, `wrap` (решения 1, 4, 6, 12): обёртки `fetch` и
+- [x] 2.1 `polyfill`, `isExternal`, `cleanPath`, `wrap` (решения 1, 4, 6, 12): обёртки `fetch` и
   XHR, запись `{method, host, path, status, ms, view}` только для внешних хостов (хост сборщика —
   не внешний), исходный результат вызывающему. Проверка: тесты требований «Полифилы Chrome 66»,
   «Запросы к внешним хостам», «Путь без секретов», «Экран в событиях» зелёные.
-- [ ] 2.2 `start`: ключ `request_telemetry_url` (нет/пусто — WARNING `request-telemetry: …`,
+- [x] 2.2 `start`: ключ `request_telemetry_url` (нет/пусто — WARNING `request-telemetry: …`,
   `state: off`, без обёрток), полифилы, обёртки с накоплением, тег SDK, `onerror` — ERROR с
   адресом, очистка накопленного и отказ копить дальше, `state: failed`; `initializeFaro` (URL,
   `app.name` `lampa`, `SessionInstrumentation`, `sessionTracking`), отправка накопленного, `state:
   on`; `pending` (решения 1, 2, 3, 5). Шапка плагина — что он делает и где документ. Проверка:
   тесты требования «Запуск Faro» зелёные, `python -m pytest tests/test_plugin_js.py`.
-- [ ] 2.3 `tests/live/request-telemetry.sh` по образцу `tests/live/opened-movies.sh` (`lib.sh`,
+- [x] 2.3 `tests/live/request-telemetry.sh` по образцу `tests/live/opened-movies.sh` (`lib.sh`,
   `restart_lampa`) и шаг `tests/live/request-telemetry/started.js` на `Live.waitFor`/`Live.check`
   из `tests/live/lib.js`: `window.request_telemetry.state === 'on'`; обёртка над `send` первого из
   `faro.transports.transports` (вызывает исходный), `fetch` адреса самого плагина на

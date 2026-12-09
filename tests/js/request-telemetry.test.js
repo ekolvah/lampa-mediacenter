@@ -129,6 +129,16 @@ test('requests before init are sent in order after init', async () => {
   assert.strictEqual(env.window.request_telemetry.pending, 0);
 });
 
+test('start with malformed url: error, failed, no sdk', () => {
+  const env = makeEnv({ request_telemetry_url: 'collector without scheme' });
+  env.start();
+  assert.strictEqual(env.scripts.length, 0);
+  assert.strictEqual(env.window.fetch, env.origFetch);
+  assert.strictEqual(env.errors.length, 1);
+  assert.ok(env.errors[0].startsWith('request-telemetry: request_telemetry_url'), env.errors[0]);
+  assert.strictEqual(env.window.request_telemetry.state, 'failed');
+});
+
 test('isExternal table', () => {
   const collector = 'collector.example';
   const internal = ['localhost', '127.0.0.1', '10.1.2.3', '172.16.0.1', '172.31.255.255', '192.168.10.5', collector];
