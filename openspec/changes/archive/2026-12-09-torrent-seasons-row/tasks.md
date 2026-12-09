@@ -56,13 +56,13 @@
 
 ## 5. Verify
 
-- [ ] 5.1 `/simplify`, коммит его правок.
-- [ ] 5.2 `openspec validate --strict --all` и
+- [x] 5.1 `/simplify`, коммит его правок.
+- [x] 5.2 `openspec validate --strict --all` и
   `pre-commit run --hook-stage manual --all-files --show-diff-on-failure`.
 
 ## 6. Deliver
 
-- [ ] 6.1 `agent-process archive_change torrent-seasons-row`, `gh pr create --draft --title "feat:
+- [x] 6.1 `agent-process archive_change torrent-seasons-row`, `gh pr create --draft --title "feat:
   torrent-seasons-row" --body-file <report>` (живая проверка в теле — ожидает разрешения
   пользователя), `agent-process wait_for_pr <PR>`.
 - [ ] 6.2 После архива, без отметки в репозитории; только после разрешения пользователя: снапшот
