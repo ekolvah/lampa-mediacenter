@@ -13,7 +13,7 @@
 
   var SDK = {
     src: 'https://cdn.jsdelivr.net/npm/@grafana/faro-web-sdk@2.16.0/dist/bundle/faro-web-sdk.iife.js',
-    integrity: 'sha384-y8vfAPTjhqhgMNl9LU48ZSrBce8RRUKTU43nTOdPdGyUQEd/jDXweJ3lFqSaK3Qn'
+    integrity: 'sha384-y8vfAPTjhqhgMNl9LU48ZSrBce8RRUKTU43nTOdPdGyUQEd/jDXweJ3lFqSaK3Qn' // pragma: allowlist secret (SRI-хеш публичного бандла)
   };
   var PREFIX = 'request-telemetry: ';
   var TOKEN = /^[A-Za-z0-9_-]{20,}$/;

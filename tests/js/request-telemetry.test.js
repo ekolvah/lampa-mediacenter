@@ -11,7 +11,7 @@ const { SDK, polyfill, isExternal, cleanPath, start } = require(
 
 const COLLECTOR = 'https://collector.example/collect/<ключ>';
 const SRC = 'https://cdn.jsdelivr.net/npm/@grafana/faro-web-sdk@2.16.0/dist/bundle/faro-web-sdk.iife.js';
-const INTEGRITY = 'sha384-y8vfAPTjhqhgMNl9LU48ZSrBce8RRUKTU43nTOdPdGyUQEd/jDXweJ3lFqSaK3Qn';
+const INTEGRITY = 'sha384-y8vfAPTjhqhgMNl9LU48ZSrBce8RRUKTU43nTOdPdGyUQEd/jDXweJ3lFqSaK3Qn'; // pragma: allowlist secret
 
 // Окружение плагина: окно со своими fetch и XMLHttpRequest, документ, пишущий теги в scripts,
 // Lampa.Storage из store, Lampa.Activity.active() из env.activity, консоль в warns/errors.
