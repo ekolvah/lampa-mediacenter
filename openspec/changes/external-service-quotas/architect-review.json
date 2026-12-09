@@ -1,0 +1,41 @@
+{
+  "verdict": "approve",
+  "round": 2,
+  "reviewer": "architect-reviewer",
+  "reasoning": "All five round-1 findings are closed in the artifacts. The transport feedback loop is observed by the second probe, closed by excluding the collector host, and tested both in the unit table and in the live step. The failed-state buffer is observable through `pending`. The private ranges and the event order have tests. Path tokens are masked under their own requirement. The no-data alert's empty-result behaviour is defined and checked through /api/v1/eval. None of the changes introduces a defect that needs another round.",
+  "classes": {
+    "simpler": {
+      "evidence": "The SDK now carries only SessionInstrumentation (design decision 5). The screen is read through `Lampa.Activity.active().component` (decision 6) in place of ViewInstrumentation, setView and an `activity` subscription. That makes the design simpler than round 1, with one fewer Faro instrument and one fewer unobserved Lampa event. Posting straight to the collector without the SDK is still rightly rejected: the wire format is the SDK's internal transport payload, not a documented contract, and the SDK supplies the session, batching and retry under a pinned SRI hash. faro-web-tracing, OpenTelemetry, CDP/HAR and Resource Timing are each rejected with a stated reason in Standard approach.",
+      "result": "ok"
+    },
+    "map": {
+      "evidence": "The spec has 10 scenarios and tasks.md 'Scenario → test map' maps all 10: 9 to named cases in tests/js/request-telemetry.test.js and 'Телеметрия на приставке' to the `started` step of tests/live/request-telemetry.sh. That step now also asserts that no transport body carries the collector host (task 2.3). Round-1 finding closed: 'SDK не загрузился' now has a WHEN with one request before the error and one after, and its THEN asserts `window.request_telemetry.pending` is `0`, a value the spec's requirement defines. The mapped test 'sdk load error: error, failed, pending stays 0' can assert it.",
+      "result": "ok"
+    },
+    "red": {
+      "evidence": "Task 1.1 stubs every exported function (`SDK`, `polyfill`, `isExternal(url, collectorHost)`, `cleanPath`, `wrap`, `start`), so the `require` succeeds and the tests fail on 'not implemented'. Task 1.2 writes the 9 unit cases with doubles for GrafanaFaroWebSdk, SessionInstrumentation and `Lampa.Activity.active`, then runs `agent-process check_red tests/test_plugin_js.py::test_plugin_js`. That node id exists at tests/test_plugin_js.py:10, and .github/agent-process-quality.json declares `test`. RED is committed before Group 2.",
+      "result": "ok"
+    },
+    "platform": {
+      "evidence": "Round-1 finding closed, part (a). The design Context now records the second probe of 2026-12-09: the same SDK bundle in desktop Chrome, initializeFaro with a Session-only instrument list and sessionTracking, then pushEvent('request'). The transport `transport-fetch` called the page's global `window.fetch` three times, with retries, and the body carried `\"name\":\"request\"`. That matches what I read in the pinned bundle in round 1: an unqualified `fetch(r.options.url, …)` in fetchWithTimeout. The loop is closed by excluding the collector host (decision 1, spec 'Внешний ли хост'). Part (b): pushEvent delivery with the Session-only list is now observed. It was observed in desktop Chrome, not Chrome 66, but the transport and sampling paths are not browser-specific, and the Chrome 66 differences (the polyfills, the failing web-vitals/performance) rest on the first on-box probe. Part (c): decision 6 no longer depends on the `activity` event. It reads `Lampa.Activity.active()`, a call the repo already uses with a null guard (plugins/kp-reactions-fix.js:1238, tests/live/lib.js:32), and the spec defines the empty-string case. Part (d): task 4.2 now begins with `git push -u origin HEAD` before the plugin is attached by sha on jsDelivr.",
+      "result": "ok"
+    },
+    "replaced": {
+      "evidence": "Round-1 finding closed. Decision 5 still drops `beforeSend`, and now names decision 12 as its replacement. The new requirement 'Путь без секретов' strips the query string and masks every path segment of 20 or more `[A-Za-z0-9_-]` characters as `:token`. Its scenario uses the recorded l-vid path `/on/js/<24 chars>` and is mapped to 'path drops query and masks token segments'. I checked the regex: the KP path `/api/v2.2/films/301` and the TMDB path `/3/movie/1` pass through unchanged. For a token of another shape, decision 12 names the catcher: task 4.3 runs `sum by (host, path)` over real data, and a hit leads to a fix of the mask with a test. No project-declared input is replaced.",
+      "result": "ok"
+    },
+    "catcher": {
+      "evidence": "Round-1 finding closed. Decision 7 defines the 'Нет данных' rule as `sum(count_over_time({…}[48h]))` with `noDataState: Alerting` and `execErrState: Alerting`, so an empty result, which is the case the rule exists for, puts it in Alerting. Task 4.4 now shows that it can fire: it evaluates the query through `POST /api/v1/eval` with a selector that matches nothing, expects NoData, and the rule maps NoData to Alerting. The other catchers can be traced as in round 1. Task 4.3 catches a wrong URL or CORS origin at hook-up: an empty result after one retry sends the agent back to 4.1. 'Отказ соединения' catches a wrapper that swallows errors. The live `started` step catches the transport loop.",
+      "result": "ok"
+    },
+    "length": {
+      "evidence": "Word counts of the requirement bodies, and roughly how many words the mapped tests assert. 'Запуск Faro': 62 words, about 62 asserted (key, src, integrity, crossorigin, the initializeFaro arguments, the Session-only list, the three states, `pending`). 'Запросы к внешним хостам': 74 words, about 68 asserted. The round-1 gap is closed: the 'Внешний ли хост' table covers localhost, 127/8, 10/8, both edges of 172.16/12, 192.168.10.5 and the collector host, and 'Запросы до старта Faro' asserts the order of two buffered events. Left untested: XHR status `\"0\"`, and the success-path half of 'MUST NOT менять результат'. Live step 4.2 reaches the second: `waitHome()` fails if a wrapped request breaks the Home screen. 'Путь без секретов': 22 words, all asserted. 'Экран в событиях': 18 words, about 13 asserted. The empty-string case for no activity is not asserted, but the existing call pattern guards it (plugins/kp-reactions-fix.js:1238), and the startup requests in live step 4.2 run through it. 'Полифилы Chrome 66': 19 words, about 15 asserted. None of these gaps justifies another round.",
+      "result": "ok"
+    },
+    "bespoke": {
+      "evidence": "design.md '## Standard approach' cites Grafana Faro Web SDK, with its docs and repo URLs, as the standard tool for collecting and delivering page telemetry. The design follows it for transport and session, and departs from it only for capture (faro-web-tracing). The reasons hold: tracing installs late, after two async bundle loads, while the KP Home requests start at Lampa start-up; it sends each request twice; and its bundle needs the `flat` polyfill. Each quota limit cites its primary source, and where none was found the design says where it searched. The plan adds no CI check or gate script. tests/live/request-telemetry.sh follows the existing tests/live pattern, and the plugin follows the export pattern of plugins/torrent-quality-badge.js:821.",
+      "result": "ok"
+    }
+  },
+  "scenario_coverage": []
+}
