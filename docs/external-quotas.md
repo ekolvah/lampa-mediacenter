@@ -10,9 +10,9 @@
 
 | Сервис (хост) | Кто зовёт | Лимит (первоисточник) | Наш расход по сценариям | Что видно при исчерпании | Как обнаружить |
 | --- | --- | --- | --- | --- | --- |
-| Кинопоиск, `kinopoiskapiunofficial.tech` | `kp_source.js`, `kp-reactions-fix.js` | новым ключам — 500 запросов в сутки ([главная сервиса](https://kinopoiskapiunofficial.tech/)), 25 запросов/с ([OpenAPI](https://kinopoiskapiunofficial.tech/documentation/api/openapi.json)); лимит зашитых в `kp_source.js` ключей неизвестен — его видит только владелец ключа | Главная после рестарта 27 (`/films` 16, `/films/collections` 10, `/films/filters` 1); «Ещё» 0; карточка KP 5, карточка tmdb 0; поиск 1 | см. [Кинопоиск](#кинопоиск) | оповещение «Квота» |
-| Прокси Кинопоиска, `cors.kp556.workers.dev` | `kp_source.js` при 429/451/0 | неизвестен: у прокси свой зашитый ключ Кинопоиска, лимиты владельца прокси не опубликованы | 0 во всех сценариях | то же, что у Кинопоиска | оповещение «Квота» |
-| TMDB | движок Lampa | ~40 запросов/с, при превышении `429` ([rate limiting](https://developer.themoviedb.org/docs/rate-limiting)); суточной квоты нет | Главная 27; «Ещё» 1; карточка tmdb 5, карточка KP 0; поиск 10 и ещё 3 у зеркала `tmdb.cub.best` | запрос падает с `429` | оповещение «Квота» |
+| Кинопоиск, `kinopoiskapiunofficial.tech` | `kp_source.js`, `kp-reactions-fix.js` | новым ключам — 500 запросов в сутки ([главная сервиса](https://kinopoiskapiunofficial.tech/)), 25 запросов/с ([OpenAPI](https://kinopoiskapiunofficial.tech/documentation/api/openapi.json)); лимит зашитых в `kp_source.js` ключей неизвестен — его видит только владелец ключа | Главная после рестарта 27 (`/films` 16, `/films/collections` 10, `/films/filters` 1); «Ещё» 0; карточка KP 5, карточка tmdb 0; поиск 1 | см. [Кинопоиск](#кинопоиск) | дашборд, панель «402/429» |
+| Прокси Кинопоиска, `cors.kp556.workers.dev` | `kp_source.js` при 429/451/0 | неизвестен: у прокси свой зашитый ключ Кинопоиска, лимиты владельца прокси не опубликованы | 0 во всех сценариях | то же, что у Кинопоиска | дашборд, панель «402/429» |
+| TMDB | движок Lampa | ~40 запросов/с, при превышении `429` ([rate limiting](https://developer.themoviedb.org/docs/rate-limiting)); суточной квоты нет | Главная 27; «Ещё» 1; карточка tmdb 5, карточка KP 0; поиск 10 и ещё 3 у зеркала `tmdb.cub.best` | запрос падает с `429` | дашборд, панель «402/429» |
 | `localStorage` WebView | движок и плагины | 5 МиБ на origin, сверх — `QuotaExceededError` ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria)) | 1 136 652 символа в 161 ключе на Главной (на 2026-11-21 — 0.43M); из них `kp_recs_movie` и `kp_recs_tv` — по 0.39M | запись в `Lampa.Storage` не сохраняется | замер через `tools/cdp.py` |
 
 Замер 2026-12-09, плагин `request-telemetry.js` @7e57471, одна сессия на приставке: Главная KP
@@ -29,7 +29,7 @@
 - **Кинопоиск.** Холодная Главная — 27 запросов, карточка KP — 5, поиск — 1. Вечер на 3 запуска,
   20 карточек и 5 поисков — ~190 запросов: треть суточной квоты нового ключа. Ключ общий с
   остальными пользователями `kp_source.js` и его лимит неизвестен, поэтому запас по нашим
-  цифрам не оценить; `402` ловит оповещение «Квота».
+  цифрам не оценить; `402` видно на дашборде.
 - **TMDB.** Суточной квоты нет; пик — 10 запросов на поиск, далеко от ~40/с.
 - **`localStorage`.** 1.14M символов из ~5M; за 18 дней рост с 0.43M, почти целиком
   `kp_recs_*`. При таком темпе потолок не близок, но рост стоит ограничить.
@@ -78,7 +78,7 @@
 отказов сервера; сервис новинок — 8 опросов, ни одного `429` TMDB, одна ошибка `Connection refused`
 от JacRed в первую секунду после старта; сервис трейлеров — ни одной ошибки.
 
-## Оповещения и запросы
+## Телеметрия и дашборд
 
 Плагин включается ключом `request_telemetry_url` в `Lampa.Storage` со значением
 `<URL сборщика>` (выдаёт приложение Faro в Grafana Cloud). Без ключа плагин пишет WARNING и ничего
@@ -86,31 +86,43 @@
 `window.request_telemetry.state`: `loading`, `on`, `off` или `failed`. Откат — убрать запись
 плагина из `plugins` и ключ из `Lampa.Storage` через `tools/cdp.py`.
 
-Оповещения Grafana Cloud:
+Оповещений нет: расход смотрят на дашборде Grafana Cloud «Lampa: квоты внешних сервисов»
+(uid `lampa-quotas`), когда это нужно. Панели и их LogQL (метки `app_id="626"`, `kind="event"`;
+поля события — после `| logfmt`):
 
-- **«Квота»** — события `request` со `status` `402` или `429` от хостов таблицы выше за 15 мин,
-  порог > 0, хост — метка оповещения. `beta.l-vid.online` в правило не входит: его `429` на
-  `/api/auth/*` и `/api/user/info` приходит почти при каждом старте и с квотами не связан:
+- **Кинопоиск, запросов за 24 ч** — светофор: жёлтый от 300, красный от 450 (лимит нового
+  ключа — 500):
 
   ```logql
-  sum by (event_data_host) (count_over_time({app_id="626", kind="event"} | logfmt
-    | event_name="request" | event_data_status=~"402|429"
-    | event_data_host=~"kinopoiskapiunofficial.tech|cors.kp556.workers.dev|api.themoviedb.org" [15m]))
+  sum(count_over_time({app_id="626", kind="event"} | logfmt | event_name="request"
+    | event_data_host="kinopoiskapiunofficial.tech" [24h]))
   ```
 
-- **«Нет данных»** — ни одного события приложения `lampa` за 48 ч (мёртвая телеметрия: недоступный
-  jsDelivr, неверный URL или CORS-origin, исчерпанный бесплатный уровень). Пустой результат и
-  ошибка запроса переводят правило в Alerting:
+- **402/429 Кинопоиска, прокси, TMDB за период** — красный при > 0. `beta.l-vid.online` сюда не
+  входит: его `429` на `/api/auth/*` и `/api/user/info` приходит почти при каждом старте и с
+  квотами не связан:
+
+  ```logql
+  sum(count_over_time({app_id="626", kind="event"} | logfmt | event_name="request"
+    | event_data_status=~"402|429"
+    | event_data_host=~"kinopoiskapiunofficial.tech|cors.kp556.workers.dev|api.themoviedb.org" [$__range]))
+  ```
+
+- **Событий телеметрии за 48 ч** — красный при 0: телеметрия молчит (приставка выключена,
+  недоступен jsDelivr, неверный URL или CORS-origin, исчерпан бесплатный уровень):
 
   ```logql
   sum(count_over_time({app_id="626"}[48h]))
   ```
 
-Разбивка расхода по экрану, хосту и статусу (Explore, instant-запрос, окно — длина периода):
+- **Запросы по хостам** и **ответы не 2xx по хостам и статусам** — столбцы во времени,
+  `sum by (event_data_host)` и `sum by (event_data_host, event_data_status)` с
+  `| event_data_status!~"2.."` по `[$__auto]`.
+- **Расход за период по экрану, хосту и статусу** — таблица:
 
-```logql
-sum by (event_data_view, event_data_host, event_data_status) (count_over_time({app_id="626", kind="event"}
-  | logfmt | event_name="request" [24h]))
-```
+  ```logql
+  sum by (event_data_view, event_data_host, event_data_status) (count_over_time({app_id="626", kind="event"}
+    | logfmt | event_name="request" [$__range]))
+  ```
 
-По путям одного хоста — `sum by (event_data_path)` с фильтром `| event_data_host="<хост>"`.
+По путям одного хоста — в Explore, `sum by (event_data_path)` с фильтром `| event_data_host="<хост>"`.
