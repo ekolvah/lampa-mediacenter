@@ -106,11 +106,11 @@
 
 - [x] 6.1 `/simplify` без аргумента, коммит его правок.
 - [x] 6.2 `openspec validate --strict --all`.
-- [ ] 6.3 `pre-commit run --hook-stage manual --all-files --show-diff-on-failure`.
+- [x] 6.3 `pre-commit run --hook-stage manual --all-files --show-diff-on-failure`.
 
 ## 7. Deliver
 
-- [ ] 7.1 `agent-process archive_change external-service-quotas`, затем
+- [x] 7.1 `agent-process archive_change external-service-quotas`, затем
   `gh pr create --title "feat: external-service-quotas" --body-file <report>`: отчёт ссылается на
   #160 простой ссылкой, несёт «Scenario → test map», вывод живой проверки 4.2, отложенное (меры из
   5.4) и затронутые принципы (§III, §IV, §VI). `gh pr merge <PR> --auto --squash`,
