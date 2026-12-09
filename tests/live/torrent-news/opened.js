@@ -7,24 +7,19 @@
   var KEYS = ['kp_torrent_seasons_opened', 'kp_now_watching_seen'];
   var TITLE = 'Новые сезоны на торрентах';
   var is = function (r) { return r.url === SEASONS_URL; };
-  var listOf = function (params) {
-    return new Promise(function (resolve) { Lampa.Api.sources.KP.list(params, resolve, function () { resolve(null); }); });
-  };
 
   await waitHome();
   var line = lines().filter(function (l) { return is(l.data); })[0];
   Live.check(line && line.data.results.length, 'нет ряда «' + TITLE + '»');
   var show = line.data.results[0];
-  var answer = await fetch('http://127.0.0.1:9119/news').then(function (r) { return r.json(); });
+  var answer = await newsAnswer();
   var ids = answer.seasons.map(function (e) { return e.card.id; });
   var pairs = answer.seasons.filter(function (e) { return e.card.id === show.id; }).map(function (e) { return e.card.id + ':' + e.season; });
   Live.check(pairs.length, 'сериала ' + show.id + ' нет в seasons ответа');
 
   var before = KEYS.map(function (key) { return window.localStorage.getItem(key); });
   try {
-    var el = Array.prototype.slice.call(line.render(true).querySelectorAll('.card')).filter(function (c) {
-      return c.card_data && c.card_data.id === show.id;
-    })[0];
+    var el = cardEl(line, show.id);
     Live.check(el, 'нет элемента карточки ' + show.id + ' в ряду');
     enter(el);
     var full = await Live.waitFor(function () {

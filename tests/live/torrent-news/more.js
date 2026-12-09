@@ -7,15 +7,12 @@
   var line = lines().filter(function (l) { return l.data.url === ROW_URL; })[0];
   Live.check(line, 'нет ряда ' + ROW_URL);
 
-  var answer = await fetch('http://127.0.0.1:9119/news').then(function (r) { return r.json(); });
+  var answer = await newsAnswer();
   var want = answer[FIELD].slice(0, 20).map(function (entry) { return (entry.card || entry).id; });
 
-  // Нажатие «ОК» пульта на «Ещё»: тот же hover:enter, что шлёт навигатор.
   var more = line.render(true).querySelector(MORE);
   Live.check(more, 'у ряда нет «Ещё»');
-  var ev = document.createEvent('Event');
-  ev.initEvent('hover:enter', false, true);
-  more.dispatchEvent(ev);
+  enter(more);
   function grid() {
     var a = Lampa.Activity.active();
     return a.component === 'category_full' && a.url === ROW_URL && a.activity.component;

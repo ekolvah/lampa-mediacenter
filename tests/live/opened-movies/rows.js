@@ -7,17 +7,13 @@
   // возвращаются к прежнему значению в finally, чтобы проверка не прятала фильм у пользователя.
   var KEYS = ['kp_opened_movies', 'kp_now_watching_seen'];
   var TOP = 'Топ новинок: фильмы';
-  var KP = Lampa.Api.sources.KP;
-  var listOf = function (params) {
-    return new Promise(function (resolve) { KP.list(params, resolve, function () { resolve(null); }); });
-  };
   var has = function (list, id) { return !!list && list.some(function (c) { return c.id === id; }); };
   var spec = [
     { title: 'Сейчас смотрят фильмы', is: function (r) { return r.url === URLS[0]; },
       more: async function (id) { return has((await listOf({ url: URLS[0], page: 1 }) || {}).results, id); } },
     { title: 'Новинки на торрентах', is: function (r) { return r.url === NEWS_URL; },
       more: async function (id) {
-        var answer = await fetch('http://127.0.0.1:9119/news').then(function (r) { return r.json(); });
+        var answer = await newsAnswer();
         var at = answer.results.map(function (c) { return c.id; }).indexOf(id);
         return at !== -1 && has((await listOf({ url: NEWS_URL, page: Math.floor(at / 20) + 1 }) || {}).results, id);
       } },
@@ -39,9 +35,7 @@
   var before = KEYS.map(function (key) { return window.localStorage.getItem(key); });
   try {
     if (line) {
-      var el = Array.prototype.slice.call(line.render(true).querySelectorAll('.card')).filter(function (c) {
-        return c.card_data && c.card_data.id === film.id;
-      })[0];
+      var el = cardEl(line, film.id);
       Live.check(el, 'нет элемента карточки ' + film.id + ' в ряду');
       enter(el);
     } else {

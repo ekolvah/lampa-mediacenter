@@ -379,16 +379,18 @@
   }
   function readOpened() { return readIds(OPENED_KEY, 'starting over'); }
 
-  // Последние OPENED_LIMIT id — в память. Сбой записи — предупреждение (note — дописка к нему): фильм
-  // просто не скрыт. Возвращает, записано ли.
-  function writeOpened(ids, note) {
+  // Массив ids — в ключ key. Сбой записи — предупреждение (note — дописка к нему): тайтл просто не
+  // скрыт. Возвращает, записано ли.
+  function writeIds(key, ids, note) {
     var saved = true;
-    Lampa.Storage.set(OPENED_KEY, ids.slice(-OPENED_LIMIT), false, function (e) {
+    Lampa.Storage.set(key, ids, false, function (e) {
       saved = false;
-      console.warn('kp-reactions-fix: ' + OPENED_KEY + ' not saved' + (note || ''), e && e.name);
+      console.warn('kp-reactions-fix: ' + key + ' not saved' + (note || ''), e && e.name);
     });
     return saved;
   }
+  // Последние OPENED_LIMIT id — в память открытых фильмов.
+  function writeOpened(ids, note) { return writeIds(OPENED_KEY, ids.slice(-OPENED_LIMIT), note); }
 
   // Открыт фильм: его новые id встают в конец памяти, пустые и уже записанные пропускаются.
   function rememberOpened(ids) {
@@ -411,9 +413,7 @@
       if (String(entry.card.id) === String(id) && kept.indexOf(current[i]) < 0) kept.push(current[i]);
     });
     if (kept.length === stored.length && kept.every(function (key, i) { return key === stored[i]; })) return;
-    Lampa.Storage.set(SEASONS_OPENED_KEY, kept, false, function (e) {
-      console.warn('kp-reactions-fix: ' + SEASONS_OPENED_KEY + ' not saved', e && e.name);
-    });
+    writeIds(SEASONS_OPENED_KEY, kept);
   }
 
   // Перенос прежней памяти открытых новинок: её id встают в начало памяти, ключ удаляется. Не
@@ -1068,9 +1068,10 @@
       return function (params, oncomplite, onerror) {
         function answer(news) {
           if (torrentMissing(spec, news, false)) return onerror();
-          var page = pageOf(tmdbCards(spec, news[spec.field]), params.page || 1);
-          if (page) oncomplite(page);
-          else onerror();
+          var page = pageOf(news[spec.field], params.page || 1);
+          if (!page) return onerror();
+          page.results = tmdbCards(spec, page.results);
+          oncomplite(page);
         }
         if (newsAnswer) return answer(newsAnswer);
         fetchNews(answer, function (reason) {

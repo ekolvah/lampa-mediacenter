@@ -137,12 +137,8 @@ class Kind:
     tags: Callable[[dict[str, Any], tuple[int, int]], tuple[int, ...]]
     fields: tuple[str, str]
     label: str
-
-    def entry(self, card: dict[str, Any], tag: int) -> tuple[Any, dict[str, Any]]:
-        """Ключ склейки по id TMDB и элемент ответа."""
-        if self.field == "seasons":
-            return (card["id"], tag), {"season": tag, "card": card}
-        return card["id"], card
+    # Ключ склейки по id TMDB и элемент ответа.
+    entry: Callable[[dict[str, Any], int], tuple[Any, dict[str, Any]]]
 
 
 def _film_years(release: dict[str, Any], years: tuple[int, int]) -> tuple[int, ...]:
@@ -159,8 +155,16 @@ def _season_numbers(release: dict[str, Any], _years: tuple[int, int]) -> tuple[i
     return tuple(release.get("seasons") or (1,))
 
 
-FILMS = Kind("results", _film_years, ("title", "original_title"), "year")
-SEASONS = Kind("seasons", _season_numbers, ("name", "original_name"), "season")
+FILMS = Kind(
+    "results", _film_years, ("title", "original_title"), "year", lambda card, _: (card["id"], card)
+)
+SEASONS = Kind(
+    "seasons",
+    _season_numbers,
+    ("name", "original_name"),
+    "season",
+    lambda card, season: ((card["id"], season), {"season": season, "card": card}),
+)
 KINDS = (FILMS, SEASONS)
 
 RecordKey = tuple[str, str, int]
@@ -213,7 +217,7 @@ def _year(card: dict[str, Any]) -> int | None:
 
 def _date(value: Any) -> datetime | None:
     try:
-        return datetime.fromisoformat(value).replace(tzinfo=UTC)
+        return _created(value)
     except (TypeError, ValueError):
         return None
 
@@ -332,7 +336,7 @@ class News:
             if merge in same:
                 same[merge][1].add(record)
             else:
-                same[merge] = (item, record.copy())
+                same[merge] = (item, record)
         lists = {
             name: [
                 item

@@ -52,6 +52,23 @@ function enter(el) {
   el.dispatchEvent(ev);
 }
 
+// Элемент карточки id в ряду line; нет — undefined.
+function cardEl(line, id) {
+  return Array.prototype.slice.call(line.render(true).querySelectorAll('.card')).filter(function (c) {
+    return c.card_data && c.card_data.id === id;
+  })[0];
+}
+
+// Ответ сервиса новинок на приставке (docs/jacred-on-ugoos.md).
+async function newsAnswer() {
+  return fetch('http://127.0.0.1:9119/news').then(function (r) { return r.json(); });
+}
+
+// Страница списка «Ещё» через KP.list; ошибка списка — null.
+function listOf(params) {
+  return new Promise(function (resolve) { Lampa.Api.sources.KP.list(params, resolve, function () { resolve(null); }); });
+}
+
 // Новая сборка Главной KP: первая порция KP.main и подгрузка, пока нет ряда, где is(ряд), или пока
 // очередь не кончилась. Возвращает все собранные ряды.
 async function loadMain(is) {
