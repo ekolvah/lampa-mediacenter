@@ -5,12 +5,12 @@
 
 ## 1. RED
 
-- [ ] 1.1 Заглушка `plugins/request-telemetry.js` по образцу `plugins/torrent-quality-badge.js`
+- [x] 1.1 Заглушка `plugins/request-telemetry.js` по образцу `plugins/torrent-quality-badge.js`
   (IIFE, `module.exports` под Node, старт в `window` иначе): `SDK` (`src`, `integrity`),
   `polyfill(win)`, `isExternal(url, collectorHost)`, `cleanPath(url)`, `wrap(win, record)`, `start(env)` — `env` несёт `window`,
   `document`, `Lampa`, `console`; функции бросают `Error('not implemented')`. Без неё тесты падают
   на `require`, а это не RED.
-- [ ] 1.2 `tests/js/request-telemetry.test.js` по «Scenario → test map». Консоль —
+- [x] 1.2 `tests/js/request-telemetry.test.js` по «Scenario → test map». Консоль —
   `t.mock.method(console, 'warn'|'error')`, как `tests/js/torrent-quality-badge.test.js`; окно,
   `document` и `XMLHttpRequest` — в `vm`-контексте по образцу `tests/js/kp-reactions-fix.test.js`
   (`vm.runInNewContext`, запись `createElement`/`head.appendChild`); тест сам вызывает
