@@ -29,6 +29,9 @@
   вызов молча обнуляет остальные поля); статус пробива порта для NAT'ed пиров.
 - [docs/lampa-config-review.md](docs/lampa-config-review.md) — аудит реальной
   конфигурации Lampa (плагины, парсер, плеер), план рекомендаций (пока не применён).
+- [docs/external-quotas.md](docs/external-quotas.md) — квоты внешних сервисов (Кинопоиск,
+  TMDB, `localStorage`): лимиты, наш расход по данным телеметрии в Grafana Cloud, что видно
+  при исчерпании, оповещения.
 - [docs/snapshots-convention.md](docs/snapshots-convention.md) — конвенция бэкапа/отката перед
   любой правкой конфигурации на устройстве. Сам каталог `snapshots/` в git не
   попадает (в дампах живые креды) — он только на диске.
