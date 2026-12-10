@@ -37,6 +37,10 @@
   // — всё (spec kp-main-opened-movies): открытый фильм — в памяти kp_opened_movies (id KP и tmdb/cub,
   // imdb_id; только на этом устройстве), просмотренный — в истории; сопоставление по id и imdb_id. Ряд
   // новинок фильмов заменяет скрытые карточками следующей страницы.
+  // «Новые сезоны на торрентах» — сразу за новинками: сезоны сериалов из поля seasons того же ответа
+  // сервиса, дата выхода сезона по TMDB (spec kp-main-torrent-seasons-row). История сериалы не прячет;
+  // открытый из ряда сезон — пара «id TMDB:сезон» в памяти kp_torrent_seasons_opened, только пары
+  // последнего ответа: следующий сезон того же сериала снова в ряду.
   //
   // DMCA. Ядро кладёт список CUB tmdb.<cub_domain>/blocked в lampa_settings.dcma, и по нему
   // карточки tmdb/cub таких тайтлов не открываются, а поиск их убирает. Плагин делает поле всегда
@@ -92,11 +96,31 @@
   var REC_TYPE_LIMIT = 500;
   // Добавка к заголовку ряда, собранного не до конца.
   var INCOMPLETE = ' · неполный';
-  // Сервис новинок на торрентах (docs/jacred-on-ugoos.md) и url его ряда: по url перехват KP.list
+  // Сервис новинок на торрентах (docs/jacred-on-ugoos.md) и url его рядов: по url перехват KP.list
   // узнаёт «Ещё» ряда. Карточек в ряду и на странице «Ещё» — REC_PAGE.
   var NEWS_SERVICE = 'http://127.0.0.1:9119/news';
   var NEWS_TITLE = 'Новинки на торрентах';
   var NEWS_URL = 'torrent_news';
+  var SEASONS_TITLE = 'Новые сезоны на торрентах';
+  var SEASONS_URL = 'torrent_seasons';
+  // Торрент-ряды Главной KP в порядке показа (design.md torrent-seasons-row, решение 6): поле ответа
+  // сервиса, заголовок, url «Ещё», карточка записи, hidden(isHidden) — скрытые записи на одну сборку;
+  // history — ряд зависит от KP-истории.
+  var TORRENT_ROWS = [
+    {
+      field: 'results', title: NEWS_TITLE, url: NEWS_URL, history: true,
+      card: function (card) { return card; },
+      hidden: function (isHidden) { return isHidden; }
+    },
+    {
+      field: 'seasons', title: SEASONS_TITLE, url: SEASONS_URL, history: false,
+      card: function (entry) { return entry.card; },
+      hidden: function () {
+        var opened = readSeasonsOpened();
+        return function (entry) { return opened.indexOf(seasonKey(entry)) >= 0; };
+      }
+    }
+  ];
   // Штатные ряды kp_source по url, который кладёт его getList.
   var NOW_WATCHING = [
     { url: 'api/v2.2/films/collections?type=TOP_POPULAR_MOVIES', name: 'Сейчас смотрят фильмы' },
@@ -136,10 +160,11 @@
   var OPENED_LIMIT = 600;
   // Прежняя память открытых новинок: переносится в OPENED_KEY при запуске и удаляется (решение 6).
   var NEWS_OPENED_KEY = 'kp_torrent_news_opened';
-  // Последний ответ сервиса новинок в этом запуске — карточки TMDB, размеченные source 'tmdb': иначе
-  // карточка откроется источником экрана, KP (design.md torrent-news-row, решение 7). null — ответа
-  // ещё не было. Пишет fetchNews().
-  var newsCards = null;
+  // Память открытых сезонов (design.md torrent-seasons-row, решение 7): пары «id TMDB сериала:сезон».
+  var SEASONS_OPENED_KEY = 'kp_torrent_seasons_opened';
+  // Последний ответ сервиса новинок в этом запуске, { stale, results, seasons }: из него ряды, «Ещё» и
+  // память открытых сезонов. null — ответа ещё не было. Пишет fetchNews().
+  var newsAnswer = null;
   var DAY_MS = 24 * 60 * 60 * 1000;
   // Сколько дней карточка стоит в начале ряда и через сколько дней отсутствия её забывают.
   var NEW_DAYS = 5;
@@ -354,22 +379,41 @@
   }
   function readOpened() { return readIds(OPENED_KEY, 'starting over'); }
 
-  // Последние OPENED_LIMIT id — в память. Сбой записи — предупреждение (note — дописка к нему): фильм
-  // просто не скрыт. Возвращает, записано ли.
-  function writeOpened(ids, note) {
+  // Массив ids — в ключ key. Сбой записи — предупреждение (note — дописка к нему): тайтл просто не
+  // скрыт. Возвращает, записано ли.
+  function writeIds(key, ids, note) {
     var saved = true;
-    Lampa.Storage.set(OPENED_KEY, ids.slice(-OPENED_LIMIT), false, function (e) {
+    Lampa.Storage.set(key, ids, false, function (e) {
       saved = false;
-      console.warn('kp-reactions-fix: ' + OPENED_KEY + ' not saved' + (note || ''), e && e.name);
+      console.warn('kp-reactions-fix: ' + key + ' not saved' + (note || ''), e && e.name);
     });
     return saved;
   }
+  // Последние OPENED_LIMIT id — в память открытых фильмов.
+  function writeOpened(ids, note) { return writeIds(OPENED_KEY, ids.slice(-OPENED_LIMIT), note); }
 
   // Открыт фильм: его новые id встают в конец памяти, пустые и уже записанные пропускаются.
   function rememberOpened(ids) {
     var stored = readOpened();
     var fresh = ids.filter(function (id, i) { return id && stored.indexOf(id) < 0 && ids.indexOf(id) === i; });
     if (fresh.length) writeOpened(stored.concat(fresh));
+  }
+
+  function seasonKey(entry) { return entry.card.id + ':' + entry.season; }
+  function readSeasonsOpened() { return readIds(SEASONS_OPENED_KEY, 'starting over'); }
+
+  // Открыт сериал id: пары его сезонов из последнего ответа сервиса встают в память, а память держит
+  // только пары этого ответа. Ответа ещё не было — память не трогается; пишется только при изменении.
+  function rememberSeasons(id) {
+    if (!newsAnswer || !Array.isArray(newsAnswer.seasons)) return;
+    var current = newsAnswer.seasons.map(seasonKey);
+    var stored = readSeasonsOpened();
+    var kept = stored.filter(function (key) { return current.indexOf(key) >= 0; });
+    newsAnswer.seasons.forEach(function (entry, i) {
+      if (String(entry.card.id) === String(id) && kept.indexOf(current[i]) < 0) kept.push(current[i]);
+    });
+    if (kept.length === stored.length && kept.every(function (key, i) { return key === stored[i]; })) return;
+    writeIds(SEASONS_OPENED_KEY, kept);
   }
 
   // Перенос прежней памяти открытых новинок: её id встают в начало памяти, ключ удаляется. Не
@@ -607,6 +651,7 @@
           if (--waiting) return;
           if (!result || !result.movie) return oncomplite(result);
           if (title.method === 'movie') rememberOpened([title.id, result.movie.imdb_id]);
+          else if (title.method === 'tv') rememberSeasons(title.id);
           trailers(result, title, result.videos, season, function () { oncomplite(result); });
         }
 
@@ -955,57 +1000,85 @@
       return rows;
     }
 
-    // Запрос сервиса новинок: ответ — в newsCards, из него же страницы «Ещё».
+    // Запрос сервиса новинок: весь ответ — в newsAnswer, из него же страницы «Ещё». Ответ без массивов
+    // всех торрент-рядов — сбой.
     function fetchNews(ok, fail) {
       var request = new Lampa.Reguest();
       request.timeout(ROWS_TIMEOUT_MS);
       request.silent(NEWS_SERVICE, function (json) {
-        if (!json || !Array.isArray(json.results)) return fail('no results');
-        newsCards = json.results.map(function (card) { return Object.assign({}, card, { source: 'tmdb' }); });
-        ok(newsCards, json.stale);
+        if (!json || !TORRENT_ROWS.some(function (spec) { return Array.isArray(json[spec.field]); })) {
+          return fail('no results and seasons');
+        }
+        newsAnswer = json;
+        ok(json);
       }, function (xhr) {
         fail(['HTTP ' + xhr.status, xhr.statusText].filter(Boolean).join(' '));
       });
     }
 
-    // Ряд новинок на торрентах: первые REC_PAGE непросмотренных и не открытых. news — { cards, stale } или причина
-    // сбоя; incomplete — проход по KP-истории не закончен. Нечего показать — ряда нет.
-    function newsRows(news, incomplete, isHidden) {
-      if (typeof news === 'string') {
-        console.error('kp-reactions-fix: torrent news not loaded', news);
-        Lampa.Noty.show('Ряд «' + NEWS_TITLE + '» не построен: ' + news);
-        return [];
-      }
-      var results = news.cards.filter(function (card) { return !isHidden(card); }).slice(0, REC_PAGE);
-      if (!results.length) {
-        console.warn('kp-reactions-fix: torrent news ' + (news.cards.length ? 'all opened' : 'empty'));
-        return [];
-      }
-      var title = NEWS_TITLE;
-      if (news.stale) {
-        console.warn('kp-reactions-fix: torrent news stale', news.stale);
-        title += ' · устарел';
-      }
-      if (incomplete) {
-        console.warn('kp-reactions-fix: torrent news: KP history not resolved before main');
-        title += INCOMPLETE;
-      }
-      return [{ results: results, title: title, url: NEWS_URL, page: 1, total_pages: Math.ceil(news.cards.length / REC_PAGE) }];
+    // Записи ряда spec — карточки TMDB, размеченные source 'tmdb': иначе карточка откроется источником
+    // экрана, KP (design.md torrent-news-row, решение 7).
+    function tmdbCards(spec, list) {
+      return list.map(function (entry) { return Object.assign({}, spec.card(entry), { source: 'tmdb' }); });
     }
 
-    // «Ещё» ряда новинок: страница последнего ответа без фильтра; ответа ещё не было (Lampa
-    // восстановила экран после перезапуска) — один запрос.
-    function newsList(params, oncomplite, onerror) {
-      function answer(cards) {
-        var page = pageOf(cards, params.page || 1);
-        if (page) oncomplite(page);
-        else onerror();
+    // Нет массива ряда spec в ответе news: console.error, Noty — только если notify.
+    function torrentMissing(spec, news, notify) {
+      var reason = 'no ' + spec.field;
+      if (Array.isArray(news[spec.field])) return false;
+      console.error('kp-reactions-fix: torrent news not loaded', reason);
+      if (notify) Lampa.Noty.show('Ряд «' + spec.title + '» не построен: ' + reason);
+      return true;
+    }
+
+    // Торрент-ряды (решение 6): первые REC_PAGE не скрытых записей каждого описания. news — ответ
+    // сервиса или причина сбоя; incomplete — проход по KP-истории не закончен. Нечего показать — ряда нет.
+    function torrentRows(news, incomplete, isHidden) {
+      if (typeof news === 'string') {
+        console.error('kp-reactions-fix: torrent news not loaded', news);
+        var titles = TORRENT_ROWS.map(function (spec) { return '«' + spec.title + '»'; }).join(', ');
+        Lampa.Noty.show('Ряды ' + titles + ' не построены: ' + news);
+        return [];
       }
-      if (newsCards) return answer(newsCards);
-      fetchNews(answer, function (reason) {
-        console.error('kp-reactions-fix: torrent news not loaded', reason);
-        onerror();
+      var out = [];
+      TORRENT_ROWS.forEach(function (spec) {
+        if (torrentMissing(spec, news, true)) return;
+        var list = news[spec.field];
+        var hidden = spec.hidden(isHidden);
+        var results = list.filter(function (entry) { return !hidden(entry); }).slice(0, REC_PAGE);
+        var log = 'kp-reactions-fix: torrent news ' + spec.field;
+        if (!results.length) return console.warn(log + ' ' + (list.length ? 'all opened' : 'empty'));
+        var title = spec.title;
+        if (news.stale) {
+          console.warn(log + ' stale', news.stale);
+          title += ' · устарел';
+        }
+        if (incomplete && spec.history) {
+          console.warn(log + ': KP history not resolved before main');
+          title += INCOMPLETE;
+        }
+        out.push({ results: tmdbCards(spec, results), title: title, url: spec.url, page: 1, total_pages: Math.ceil(list.length / REC_PAGE) });
       });
+      return out;
+    }
+
+    // «Ещё» торрент-ряда spec: страница последнего ответа без фильтра; ответа ещё не было (Lampa
+    // восстановила экран после перезапуска) — один запрос.
+    function torrentList(spec) {
+      return function (params, oncomplite, onerror) {
+        function answer(news) {
+          if (torrentMissing(spec, news, false)) return onerror();
+          var page = pageOf(news[spec.field], params.page || 1);
+          if (!page) return onerror();
+          page.results = tmdbCards(spec, page.results);
+          oncomplite(page);
+        }
+        if (newsAnswer) return answer(newsAnswer);
+        fetchNews(answer, function (reason) {
+          console.error('kp-reactions-fix: torrent news not loaded', reason);
+          onerror();
+        });
+      };
     }
 
     // Ряды подгрузки с url (spec kp-main-new-release-rows, «Запрос ряда»): окно — годы новинки, id
@@ -1112,7 +1185,7 @@
           built.forEach(function (row) { row.results.forEach(function (card) { shown[card.id] = true; }); });
           return built;
         },
-        function (incomplete, isHidden) { return newsRows(news, incomplete, isHidden); },
+        function (incomplete, isHidden) { return torrentRows(news, incomplete, isHidden); },
         function (incomplete, isHidden) { return recsReady ? recsRows(incomplete, isHidden) : []; }
       ];
       var wait = waiter(function () {
@@ -1125,7 +1198,7 @@
       }, ROWS_TIMEOUT_MS);
       rows = filterRows(wait.pending);
       var settle = wait.pending();
-      fetchNews(settle(function (cards, stale) { news = { cards: cards, stale: stale }; }), settle(function (reason) { news = reason; }));
+      fetchNews(settle(function (json) { news = json; }), settle(function (reason) { news = reason; }));
       if (!menuMissing) {
         KP.menu({}, wait.pending()(function (list) { genres = Array.isArray(list) ? list : []; }));
       }
@@ -1141,7 +1214,7 @@
     NOW_WATCHING.forEach(function (spec) {
       listHandlers[spec.url] = function (params, oncomplite, onerror) { listBatch(spec, params, oncomplite, onerror); };
     });
-    listHandlers[NEWS_URL] = newsList;
+    TORRENT_ROWS.forEach(function (spec) { listHandlers[spec.url] = torrentList(spec); });
     KP.list = function (params, oncomplite, onerror) {
       var handler = params && listHandlers[params.url];
       if (!handler) return orgList.apply(KP, arguments);

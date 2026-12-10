@@ -1,0 +1,62 @@
+{
+  "verdict": "approve",
+  "round": 2,
+  "reviewer": "architect-reviewer",
+  "reasoning": "All three round-1 findings are answered in the artifacts. The recommendations-order live check is now edited and run, the film-row fixtures and the `{}` case are in RED and the spec, and the Cyrillic clause has an asserting scenario. No new gap was found.",
+  "classes": {
+    "simpler": {
+      "evidence": "Unchanged since round 1. design.md decisions 1, 3, 6 and 8 reject the duplicate alternatives: a separate `/seasons` path, `collection_seasons`/`_match_season` twins, `seasonsRows`/`seasonsList` copies and a new `seasons.js`. Decision 4 rejects dropping the TMDB date check, citing the #157 measurement (104 -> 50, with old seasons removed). No simpler design survives the scenarios.",
+      "result": "ok"
+    },
+    "map": {
+      "evidence": "Every scenario of the four deltas has a row in the tasks.md `## Scenario → test map`. The round-1 gap is closed. kp-main-recommendations 'Ряды на приставке' now maps to `tests/live/main-recs.sh`, which exists. Task 4.1 adds `SEASONS_URL` to tests/live/lib.js (next to `NEWS_URL` at :20) and includes it in the `last` computation of tests/live/kp-history-recs/main-recs.js:24. Task 6.2 runs `bash tests/live/main-recs.sh`. proposal.md Impact lists both files. The new scenario 'Ответ не того вида для обоих рядов' maps to the updated 'torrent news failed: noty and error'.",
+      "result": "ok"
+    },
+    "red": {
+      "evidence": "Task 1.2 now adds `seasons: []` to `newsOf` and to the 'kp rows replaced' answer, and extends that test to assert the seasons row (mapped to new-release-rows 'Ряды kp_source заменены'). It also changes 'torrent news failed: noty and error' (tests/js/kp-reactions-fix.test.js:2501-2510) for `{}` to expect one Noty for both rows. The seasons-row spec 'Сбой списка сезонов виден' now defines the case with neither array: both rows absent and one Noty. design.md Risks names the fixtures that change. Task 1.3 runs `check_red` on both test nodes before implementation.",
+      "result": "ok"
+    },
+    "platform": {
+      "evidence": "Unchanged since round 1. The JacRed `seasons`/`types` filling, the `createTime`-as-season-date rule (±1 day vs `air_date`), the unreliable `relased` and the «ш»/«щ» typo are observed in #157 'Замер (2026-12-05)'. The TMDB endpoints are cited to the developer.themoviedb.org reference pages, and the #157 funnel ran `search/tv` + `seasons[].air_date`. The `full` `title.method` reliance already exists in markNewsOpened, and the live `opened` step checks it.",
+      "result": "ok"
+    },
+    "replaced": {
+      "evidence": "The dropped `relased` year filter is replaced by the TMDB date check (decision 4), and its failure modes are in Risks. Dropping the history filter is justified in Non-Goals. The per-row request-failure Noty becomes one shared Noty (decision 6). This is covered by 'torrent rows service failed: one noty', and the whole-answer failure by the updated `{}` expectation.",
+      "result": "ok"
+    },
+    "catcher": {
+      "evidence": "A TMDB 429 is caught by test_season_tmdb_error_logs_and_marks_stale and shown through the shared `stale`. An old service paired with the new plugin is caught by the seasons-row Noty. The recommendations order on the device, untraceable in round 1, is now caught by main-recs.js (edited in 4.1, run in 6.2 before `gh pr ready`). The unit catchers run in the 5.2 `pre-commit --hook-stage manual` and in the PR quality check.",
+      "result": "ok"
+    },
+    "length": {
+      "evidence": "Word counts are as in round 1. The one unasserted clause, 'в `name` есть кириллическая буква' (5 words) of 'Сезон-новинка', is now asserted. In specs/torrent-news-service/spec.md:33, 'Фильм и аниме не в счёт' adds «Outpost» with `types` `[\"serial\"]` and a Latin-only `name` on 3 trackers, which is not listed (test_movie_and_anime_not_seasons). The 'Сбой списка сезонов виден' rule grew by one sentence (~20 words) about the neither-array case, and its new scenario asserts it in full.",
+      "result": "ok"
+    },
+    "bespoke": {
+      "evidence": "Unchanged since round 1. proposal.md '## Standard approach' cites the JacRed sync API and the TMDB reference pages. It reports 'none found' with concrete `gh search` queries, which is convincing. The plan adds no new script or check: the live checks are parametrised or extended, and the service stays stdlib.",
+      "result": "ok"
+    }
+  },
+  "scenario_coverage": [
+    {
+      "capability": "torrent-news-service",
+      "scenario": "Новинки на приставке",
+      "reason": "Needs the real JacRed base and TMDB in the chroot on the device: live step `service` of tests/live/torrent-news.sh, task 6.2."
+    },
+    {
+      "capability": "kp-main-torrent-seasons-row",
+      "scenario": "Ряд на приставке",
+      "reason": "Needs Lampa WebView on the device with the real service answer: live steps `home` and `more` for the seasons row, task 6.2."
+    },
+    {
+      "capability": "kp-main-torrent-seasons-row",
+      "scenario": "Открытый сезон на приставке",
+      "reason": "Needs a real «ОК» open in Lampa on the device: live step `opened` for the seasons row, task 6.2."
+    },
+    {
+      "capability": "kp-main-recommendations",
+      "scenario": "Ряды на приставке",
+      "reason": "Needs the device Home screen with real history: `bash tests/live/main-recs.sh` with main-recs.js counting `SEASONS_URL`, task 6.2."
+    }
+  ]
+}

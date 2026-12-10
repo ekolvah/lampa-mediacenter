@@ -16,8 +16,10 @@ var Live = {
 
 // Штатные ряды Главной KP по url коллекции, как NOW_WATCHING в plugins/kp-reactions-fix.js.
 var URLS = ['api/v2.2/films/collections?type=TOP_POPULAR_MOVIES', 'api/v2.2/films/collections?type=POPULAR_SERIES'];
-// url ряда «Новинки на торрентах» (NEWS_URL плагина) и кнопка «Ещё» ряда.
+// url рядов «Новинки на торрентах» и «Новые сезоны на торрентах» (NEWS_URL и SEASONS_URL плагина) и
+// кнопка «Ещё» ряда.
 var NEWS_URL = 'torrent_news';
+var SEASONS_URL = 'torrent_seasons';
 var MORE = '.items-line__more, .card-more';
 
 // Признак сериала и ключ тайтла — как isTv и recKey в plugins/kp-reactions-fix.js.
@@ -48,6 +50,23 @@ function enter(el) {
   var ev = document.createEvent('Event');
   ev.initEvent('hover:enter', false, true);
   el.dispatchEvent(ev);
+}
+
+// Элемент карточки id в ряду line; нет — undefined.
+function cardEl(line, id) {
+  return Array.prototype.slice.call(line.render(true).querySelectorAll('.card')).filter(function (c) {
+    return c.card_data && c.card_data.id === id;
+  })[0];
+}
+
+// Ответ сервиса новинок на приставке (docs/jacred-on-ugoos.md).
+async function newsAnswer() {
+  return fetch('http://127.0.0.1:9119/news').then(function (r) { return r.json(); });
+}
+
+// Страница списка «Ещё» через KP.list; ошибка списка — null.
+function listOf(params) {
+  return new Promise(function (resolve) { Lampa.Api.sources.KP.list(params, resolve, function () { resolve(null); }); });
 }
 
 // Новая сборка Главной KP: первая порция KP.main и подгрузка, пока нет ряда, где is(ряд), или пока
