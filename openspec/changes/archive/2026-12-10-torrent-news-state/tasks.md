@@ -55,7 +55,7 @@
 
 ## 5. Deliver
 
-- [ ] 5.1 `agent-process archive_change torrent-news-state`, `gh pr create --title "feat:
+- [x] 5.1 `agent-process archive_change torrent-news-state`, `gh pr create --title "feat:
   torrent-news-state" --body-file <report>` (issue #174 — простой ссылкой), `gh pr merge <PR>
   --auto --squash`, `agent-process wait_for_pr <PR>`.
 
