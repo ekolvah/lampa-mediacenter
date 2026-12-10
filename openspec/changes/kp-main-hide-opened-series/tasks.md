@@ -5,7 +5,7 @@
 
 ## 1. RED
 
-- [ ] 1.1 `tests/js/kp-reactions-fix.test.js`: константа `SERIES = 'kp_opened_series'`; новая только
+- [x] 1.1 `tests/js/kp-reactions-fix.test.js`: константа `SERIES = 'kp_opened_series'`; новая только
   опция двойника `series` (память в `store`). Остальное — существующие двойники: `quota` для «Память
   не записана», `opts.pages(url, page)` и `calls.list` для рядов `TV_SERIES`, `GENT_CARD` и
   `calls.tv` для сезона TMDB, `openSource(c, …, { id, method: 'tv', imdb_id })` для `tmdb`/`cub`.
@@ -15,7 +15,7 @@
   keeps watched series», «… opened leaves row» и «… next season back» переписываются на новую память.
   Карточки `tmdb` в тестах проверки сезона — как у сервиса новинок: `name`/`original_name`, без `title`
   и `imdb_id`.
-- [ ] 1.2 `agent-process check_red tests/test_plugin_js.py::test_plugin_js`, коммит RED.
+- [x] 1.2 `agent-process check_red tests/test_plugin_js.py::test_plugin_js`, коммит RED.
 
 ## 2. Память и правило
 
