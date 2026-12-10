@@ -48,7 +48,7 @@
 
 ## 4. Живая проверка и доки
 
-- [ ] 4.1 `tests/live/opened-movies/rows.js`: ключ памяти и проверка id в памяти — параметром
+- [x] 4.1 `tests/live/opened-movies/rows.js`: ключ памяти и проверка id в памяти — параметром
   (`kp_opened_series` — id внутри `ids` записей), карточка открывается с её `source` и `method` по
   типу, в списке рядов «Топ новинок: сериалы» и «Новые сезоны на торрентах».
   `tests/live/opened-series.sh` — обёртка с `DIR=tests/live/opened-movies` и шагом `rows` по этим двум
@@ -56,7 +56,7 @@
   неизвестном шаге), удалить `tests/live/torrent-news/opened.js`. Проверка: `bash -n
   tests/live/opened-series.sh tests/live/opened-movies.sh tests/live/torrent-news.sh`,
   `node --check tests/live/opened-movies/rows.js`.
-- [ ] 4.2 `docs/lampa-config-review.md`, описание плагина: ряды сериалов Главной KP скрывают открытые
+- [x] 4.2 `docs/lampa-config-review.md`, описание плагина: ряды сериалов Главной KP скрывают открытые
   и просмотренные сериалы до нового сезона (ключ `kp_opened_series`, только на этом устройстве, «Ещё»
   — всё); упоминание `kp_torrent_seasons_opened` убрать. Проверка:
   `python scripts/ci_check.py --only links`. Коммит группы.
