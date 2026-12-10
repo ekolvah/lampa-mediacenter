@@ -14,7 +14,7 @@
 ## Standard approach
 
 - Курсор с диска — так уже делает сам JacRed: `Data/temp/lastsync.txt`, «курсор сохраняется в
-  `lastsync.txt`, поэтому перезапуск продолжает с того же места» ([docs/jacred-on-ugoos.md](../../../docs/jacred-on-ugoos.md),
+  `lastsync.txt`, поэтому перезапуск продолжает с того же места» ([docs/jacred-on-ugoos.md](../../../../docs/jacred-on-ugoos.md),
   раздел о синхронизации). Это обычная схема checkpoint для потребителя ленты изменений.
 - Запись файла состояния — временный файл в том же каталоге и `os.replace`: «If successful, the
   renaming will be an atomic operation (this is a POSIX requirement)»
