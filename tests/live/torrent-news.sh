@@ -6,9 +6,12 @@
 #   lan     — JacRed не отвечает в домашнюю сеть (listenip 127.0.0.1);
 #   home    — оба ряда в первой порции Главной KP (spec kp-main-torrent-news-row,
 #             kp-main-torrent-seasons-row);
-#   more    — 1-я страница «Ещё» каждого ряда = первые 20 записей его поля ответа сервиса.
+#   more    — 1-я страница «Ещё» каждого ряда = первые 20 записей его поля ответа сервиса;
+#   restart — рестарт сервиса с state.json, `stale` = null не дольше 300 с (change
+#             torrent-news-state); не в наборе по умолчанию: перезапускает живой сервис,
+#             запуск — `restart service`.
 # Открытый фильм уходит из ряда — tests/live/opened-movies.sh, сериал — tests/live/opened-series.sh.
-# Аргументы — шаги по именам, без аргументов — все. Код выхода — итог: JS-шаг бросает исключение ->
+# Аргументы — шаги по именам, без аргументов — все, кроме restart. Код выхода — итог: JS-шаг бросает исключение ->
 # cdp.py выходит с 1 -> set -e.
 #
 # Требует: ADB к приставке (UGOOS, по умолчанию 192.168.10.5:5555), su, сервис запущен и закончил
@@ -47,8 +50,12 @@ for s in $steps; do
       echo "== more: 1-я страница «Ещё» сезонов"
       step more "var FIELD = 'seasons', ROW_URL = SEASONS_URL;"
       ;;
+    restart)
+      echo "== restart: рестарт сервиса продолжает с state.json"
+      adb_sh 'su -c "/system/bin/sh /data/local/tmp/chroot-debian.sh -s"' < "$DIR/restart.sh"
+      ;;
     *)
-      echo "неизвестный шаг: $s ($all)" >&2
+      echo "неизвестный шаг: $s ($all restart)" >&2
       exit 2
       ;;
   esac

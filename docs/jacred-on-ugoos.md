@@ -25,7 +25,7 @@ Jackett для этой роли не подходит: у него нет св�
 | Python | `/usr/bin/python3` (внутри chroot) | 3.13 из Debian 13 (`python3`, `python3-venv`, `git`) |
 | Сервис трейлеров | `/opt/trailer-search` (внутри chroot) | `trailer_service.py` + venv по [../tools/trailer-search.requirements.txt](../tools/trailer-search.requirements.txt) |
 | HTTP трейлеров | `http://127.0.0.1:9118/trailer` | только loopback |
-| Сервис новинок | `/opt/torrent-news` (внутри chroot) | `torrent_news.py` (только stdlib) + `.env` с ключом TMDB |
+| Сервис новинок | `/opt/torrent-news` (внутри chroot) | `torrent_news.py` (только stdlib) + `.env` с ключом TMDB + `state.json` (курсор и записи окна) |
 | HTTP новинок | `http://127.0.0.1:9119/news` | только loopback |
 
 Про конфиг стоит запомнить: в дистрибутиве лежит `Data/init.conf`, и выглядит он
@@ -104,9 +104,15 @@ curl http://127.0.0.1:9119/news
 
 Клиент — ряды «Новинки на торрентах» (`results`) и «Новые сезоны на торрентах» (`seasons`)
 плагина `kp-reactions-fix` на Главной KP
-([lampa-config-review.md](lampa-config-review.md)). Состояние только в памяти: после старта
-сервис собирает окно за 30 дней первым опросом, и до его конца `/news` отдаёт `stale` «first
-poll not finished» с пустым списком. `stale` не `null` — список устарел или неполон: последний
+([lampa-config-review.md](lampa-config-review.md)). После каждого удачного опроса сервис
+атомарно пишет курсор JacRed и отобранные записи окна (без сопоставлений TMDB) в
+`/opt/torrent-news/state.json`; размер — в INFO `state saved` в `run.log`. После рестарта он
+продолжает с сохранённого курсора (не раньше «сейчас минус 30 дней») и заново ищет записи в TMDB —
+ряды через минуты. Файл не принимается, и сервис читает все 30 дней (~20 мин), если файла нет
+или он записан другой версией скрипта (WARNING; так после каждого деплоя `torrent_news.py`), а
+также если он не читается или не того вида (ERROR). До конца первого опроса `/news` отдаёт
+`stale` «first poll not finished» с пустым списком. Ошибка записи `state.json` — неудачный
+опрос: ERROR, причина в `stale`, повтор через 5 минут. `stale` не `null` — список устарел или неполон: последний
 удачный опрос старше 2 ч, опрос или TMDB упали, в JacRed нет коллекций дольше 48 ч; причины
 через `; `, каждая есть и ERROR в `/opt/torrent-news/run.log`. Плагин показывает такие ряды с
 « · устарел» в заголовке и `console.warn`; сервис не ответил — рядов нет, `Lampa.Noty`

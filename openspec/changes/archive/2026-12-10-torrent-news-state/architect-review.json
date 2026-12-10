@@ -1,0 +1,47 @@
+{
+  "verdict": "approve",
+  "round": 2,
+  "reviewer": "architect-reviewer",
+  "reasoning": "All four round-1 findings are closed in the artifacts: the cursor is clamped only at load, so the paging scenario and its test stand; load_state now rejects wrong value types; the live command checks the response shape; and every spec sentence the plan adds is asserted by a mapped test or by the cited os.replace guarantee.",
+  "classes": {
+    "simpler": {
+      "evidence": "design.md D1–D4 keep their rejected alternatives: persisting `_matches`/lists, raw collections, a manual format number, write-only-on-cursor-move, and a per-poll clamp (D4 now). The state is still the smallest one that removes the ~19 min JacRed read. The round-1 note on temp files is adopted: the fixed name `state.json.tmp` (D3, task 2.1) means failed writes do not accumulate partial files.",
+      "result": "ok"
+    },
+    "map": {
+      "evidence": "All 8 delta scenarios have a row in tasks.md `## Scenario → test map`. Because D4 clamps only the loaded cursor and `_poll` (tools/torrent_news.py:262) is unchanged, the 100/250/300 values in 'Чтение страницами' still hold, and `test_poll_reads_pages_until_nextread_false` (tests/test_torrent_news.py:208) stays valid unmodified. 'Рестарт продолжает с курсора' uses cursor 2026-12-04T23:00Z with the clock at 2026-12-05, inside the window, so it survives the clamp. 'Первый запуск' maps to the existing `test_first_poll_starts_30_days_back` plus `[missing]`. 'Файл другой версии скрипта' (WHEN: missing or other version) maps to `[missing]` and `[other_version]`. 'Битый файл состояния' maps to `[truncated]`, `[wrong_shape]` and `[unknown_kind]`. 'Рестарт на приставке' is n/a (live; see catcher).",
+      "result": "ok"
+    },
+    "red": {
+      "evidence": "Task 1.1 adds a stub: `VERSION`, `load_state`/`save_state` raising NotImplementedError, and `News(..., state_path=None)` accepted but unused, so collection succeeds and the tests fail on behaviour. Task 1.2 lists the parametrisation and its expected log levels, and the TMDB re-search assertion. Task 1.3 runs `check_red` and commits RED. No existing test needs an update.",
+      "result": "ok"
+    },
+    "platform": {
+      "evidence": "os.replace atomicity: the Python docs quote and URL in proposal.md 'Standard approach'; D3 fsyncs before the replace. The ~19 min JacRed and ~1.5 min TMDB figures were observed 2026-12-10 with timestamps (proposal.md 'Why'); the 300 s budget rests on the TMDB figure. The stop command matches docs/jacred-on-ugoos.md:316 verbatim. `bash /root/start.d/torrent-news.sh` is the documented start (docs/jacred-on-ugoos.md:134, :174). The no-supervision and 'already running' claims match tools/chroot-start.sh as read in round 1.",
+      "result": "ok"
+    },
+    "replaced": {
+      "evidence": "`state.json` now supplies the first cursor, which the project otherwise sets to now−30d, and the in-process `_by_key`. D4 lists missing, other version, unreadable/not JSON, and wrong shape. It now says explicitly that `Releases` does not check types and requires kind ∈ KINDS, int tag/cursor/sid, and str names/trackers, raising ValueError inside the single try; that covers the `_rebuild` `kinds[key[0]]` KeyError and the `weight`/`add` TypeError paths (tools/torrent_news.py:318, :110–122). The check agrees with what the writer produces: `collection_releases` (tools/torrent_news.py:183–205) stores `name` (non-empty: `_quality` requires Cyrillic), `originalname or \"\"`, and int tags, so a file written by the live service passes its own load. A same-version file the load would reject anyway is caught live by the `restart` step's 300 s limit, because a rejected file means a full read. D4 records the stale cursor as equivalent to a clean start.",
+      "result": "ok"
+    },
+    "catcher": {
+      "evidence": "(1) A write failure: the OSError from `save_state`, called after the `_lock` block, reaches `poll()`'s `except Exception` (tools/torrent_news.py:250) → `_failed` → `stale` with RETRY_S. The lists are already published, which matches 'Файл не записался'; `test_state_write_failure_fails_poll` reaches it. (2) Load outcomes: a WARNING or ERROR in run.log, asserted per parameter. (3) The device scenario: task 3.3 and the map row run `bash tests/live/torrent-news.sh restart service`. `restart.sh` waits for `stale` = null for up to 300 s, then the existing `service.sh` (tests/live/torrent-news/service.sh) asserts non-empty `results`/`seasons` with id/title, which reaches the whole THEN. D6 and task 3.1 keep `restart` out of `all` (tests/live/torrent-news.sh:23). Non-blocking for 3.1: `grep '^all=' tests/live/torrent-news.sh` is cheaper evidence that `restart` is opt-in than a full no-argument live run, and the header comment should list the new step.",
+      "result": "ok"
+    },
+    "length": {
+      "evidence": "The MODIFIED 'Опрос JacRed' has ~100 words, ~23 of them new: cursor from the file, clamp, and the fallback when the file is not accepted. `test_restart_resumes_from_saved_cursor`, `test_saved_cursor_older_than_window_clamped` and `[missing]` assert them. The new 'Состояние между рестартами' has ~135 words. The tests assert: write cursor+records (restart test); TMDB not saved (the restart test checks the TMDB double searched «Вывоз» again); write failure = failed poll with the list served (write_failure test); accept only the same version (`[other_version]`); restored records counted (restart test); expired records leave (clamp test); WARNING for missing/other version (`[missing]`, `[other_version]`); ERROR otherwise (`[truncated]`, `[wrong_shape]`, `[unknown_kind]`); no exit (each case answers and polls). That covers about 130. Only 'атомарно' (one word) has no unit assertion; the cited os.replace guarantee (platform) backs it, and D3 carries the mechanism.",
+      "result": "ok"
+    },
+    "bespoke": {
+      "evidence": "`## Standard approach` (proposal.md) cites the checkpoint cursor JacRed itself uses (`lastsync.txt`), temp file + `os.replace` from the Python docs, and stdlib `json` for a stdlib-only service. That is the standard approach for a change-feed consumer, and the design follows it. The one added script, `tests/live/torrent-news/restart.sh` (D6), closes the device scenario. It follows the existing in-chroot `service.sh` pattern and the documented stop command, and delegates its shape check to `service.sh`. No new gate or dependency.",
+      "result": "ok"
+    }
+  },
+  "scenario_coverage": [
+    {
+      "capability": "torrent-news-service",
+      "scenario": "Рестарт на приставке",
+      "reason": "n/a: живая проверка, `bash tests/live/torrent-news.sh restart service` (задача 3.3)"
+    }
+  ]
+}
