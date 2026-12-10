@@ -39,3 +39,4 @@ pr,change,task_id,start,merged_at,hours,agent_hours,lines,plan_rounds,code_round
 161,kp-main-hide-opened-movies,issue-147,,2026-12-08T18:30:00Z,,,1590,2,2,,,,,,telemetry: no token sample of 5f3d8511-20d1-42dc-a08d-51d08fb82972; telemetry: no token sample of adc2fc57-dcd7-49ef-86a8-31bf40660a82
 168,external-service-quotas,issue-160,,2026-12-09T17:46:24Z,,,1163,2,1,,,,,,telemetry: no token sample of 13a099ed-b9f7-4412-b42d-f8c2ad0d3512; telemetry: no token sample of 6d2ad8f9-f515-45b1-8fc0-af76716220b5
 173,torrent-seasons-row,issue-157,2026-12-09T17:45:38Z,2026-12-10T06:31:26Z,12.76,1.80,2196,2,3,37.0715,499,15,11,13,
+176,torrent-news-state,issue-174,2026-12-10T06:39:50Z,2026-12-10T18:16:19Z,11.61,,708,2,2,14.5616,212,10,3,3,agent_hours: no reset-free active time of 2640e9c7-700e-469c-80cf-23b23cf5cdef
