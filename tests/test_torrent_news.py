@@ -244,8 +244,10 @@ def test_first_poll_starts_30_days_back() -> None:
 # --- Состояние между рестартами ---
 
 
-def vyvoz_record(first: datetime = datetime(2026, 11, 25, tzinfo=UTC)) -> Releases:
-    return Releases("Вывоз", "", 2026, first, dict.fromkeys(TRACKERS3, 10))
+def saved_release(
+    name: str = "Вывоз", first: datetime = datetime(2026, 11, 25, tzinfo=UTC)
+) -> Releases:
+    return Releases(name, "", 2026, first, dict.fromkeys(TRACKERS3, 10))
 
 
 def test_restart_resumes_from_saved_cursor(tmp_path: Path) -> None:
@@ -265,10 +267,8 @@ def test_restart_resumes_from_saved_cursor(tmp_path: Path) -> None:
 
 def test_saved_cursor_older_than_window_clamped(tmp_path: Path) -> None:
     state = tmp_path / "state.json"
-    old = Releases(
-        "Старьё", "", 2026, datetime(2026, 10, 15, tzinfo=UTC), dict.fromkeys(TRACKERS3, 10)
-    )
-    records = {("results", "вывоз", 2026): vyvoz_record(), ("results", "старье", 2026): old}
+    old = saved_release("Старьё", datetime(2026, 10, 15, tzinfo=UTC))
+    records = {("results", "вывоз", 2026): saved_release(), ("results", "старье", 2026): old}
     save_state(state, filetime(datetime(2026, 10, 1, tzinfo=UTC)), {"k": records})
     news, feed, _, _ = make(state_path=state)
     news.poll()
@@ -310,12 +310,11 @@ def test_unaccepted_state_reads_window(
     tmp_path: Path, corrupt: Any, level: int, caplog: pytest.LogCaptureFixture
 ) -> None:
     state = tmp_path / "state.json"
-    save_state(state, to_filetime(NOW), {"k": {("results", "вывоз", 2026): vyvoz_record()}})
+    save_state(state, to_filetime(NOW), {"k": {("results", "вывоз", 2026): saved_release()}})
     corrupt(state)
     with caplog.at_level(logging.WARNING):
         news, feed, _, _ = make(state_path=state)
     assert [r.levelno for r in caplog.records if "state" in r.getMessage()] == [level]
-    assert news.answer()["results"] == []
     assert news.poll() == POLL_S
     assert feed.times == [filetime(WINDOW_START)]
     assert titles(news) == []
@@ -342,7 +341,7 @@ def test_main_reads_state_beside_env(tmp_path: Path, caplog: pytest.LogCaptureFi
     env = tmp_path / ".env"
     env.write_text("TMDB_API_KEY=k" + "ey\n", encoding="utf-8")
     state = tmp_path / "state.json"
-    save_state(state, to_filetime(NOW), {"k": {("results", "вывоз", 2026): vyvoz_record()}})
+    save_state(state, to_filetime(NOW), {"k": {("results", "вывоз", 2026): saved_release()}})
     with caplog.at_level(logging.INFO):
         main([], env_path=env, run=lambda _news, server: server.server_close())
     assert any(

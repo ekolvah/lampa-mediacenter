@@ -326,8 +326,8 @@ class News:
         loaded = load_state(state_path) if state_path is not None else None
         if loaded is not None:
             # Курсор не раньше окна: эквивалентно чистому старту (решение 4).
-            self._cursor = max(loaded[0], to_filetime(clock() - WINDOW))
-            self._by_key = loaded[1]
+            cursor, self._by_key = loaded
+            self._cursor = max(cursor, to_filetime(clock() - WINDOW))
 
     def poll(self) -> float:
         """Один опрос; возвращает паузу до следующего. Любая ошибка — ERROR и `stale` (§IV)."""
