@@ -397,7 +397,7 @@
   // Открыт фильм: его новые id встают в конец памяти, пустые и уже записанные пропускаются.
   function rememberOpened(ids) {
     var stored = readOpened();
-    var fresh = ids.filter(function (id, i) { return id && stored.indexOf(id) < 0 && ids.indexOf(id) === i; });
+    var fresh = cleanIds(ids).filter(function (id) { return stored.indexOf(id) < 0; });
     if (fresh.length) writeOpened(stored.concat(fresh));
   }
 
@@ -1302,13 +1302,10 @@
     // сериалов истории — в разных картах: id tmdb/cub без типа, как watchedSet по ключу.
     function hiddenSet() {
       var ids = {};
-      // Сериалы истории: id записи и её imdb_id → { s } — наибольший number_of_seasons или null.
+      // Сериалы истории: id записи и её imdb_id → наибольший number_of_seasons (0 — неизвестно).
       var shows = {};
       function addShow(key, seasons) {
-        if (!key) return;
-        var old = shows[key];
-        var s = Math.max(old && old.s || 0, seasons || 0) || null;
-        shows[key] = { s: s };
+        if (key) shows[key] = Math.max(shows[key] || 0, seasons || 0);
       }
       readOpened().forEach(function (id) { ids[id] = true; });
       // Сериал истории — и по числу сезонов или дате выхода, как у recKey() записей KP-истории.
@@ -1320,23 +1317,34 @@
         if (h.imdb_id) ids[h.imdb_id] = true;
         ids[h.id] = true;
       });
-      // Копия: проверка сезона правит память во время сборки, а скрытое решается по памяти её начала.
+      // Индекс памяти сериалов начала сборки: id → номер записи (первой с этим id). Проверка сезона
+      // правит память во время сборки, а скрытое решается по памяти её начала.
       var series = readSeries().slice();
+      var seriesAt = {};
+      series.forEach(function (record, i) {
+        if (!isObject(record) || !Array.isArray(record.ids)) return;
+        record.ids.forEach(function (id) { if (id && !(id in seriesAt)) seriesAt[id] = i; });
+      });
       var check = seasonCheck();
       // Сериал скрыт по записи памяти, без неё — из истории; у карточки tmdb/cub — только по id.
       // Скрытый встаёт в проверку сезона; s — сезон «отсечки» записи из истории.
       function showHidden(card) {
         var core = isCoreSource(card);
         var keys = cleanIds(core ? [card.id] : [card.id, card.imdb_id]);
-        var i = seriesIndex(series, keys);
+        var i = -1;
+        keys.forEach(function (key) { if (key in seriesAt && (i < 0 || seriesAt[key] < i)) i = seriesAt[key]; });
         var hidden;
         var s = null;
         if (i >= 0) {
           var record = series[i];
           hidden = record.s == null || record.n == null || record.n <= record.s;
         } else {
-          keys.forEach(function (key) { if (shows[key]) s = Math.max(s || 0, shows[key].s || 0) || null; });
-          hidden = keys.some(function (key) { return shows[key]; }) || !!(core && kpWatched[recKey(card.id, true)]);
+          hidden = core && !!kpWatched[recKey(card.id, true)];
+          keys.forEach(function (key) {
+            if (!(key in shows)) return;
+            hidden = true;
+            s = Math.max(s || 0, shows[key]) || null;
+          });
         }
         if (hidden) check(card, keys, s);
         return hidden;

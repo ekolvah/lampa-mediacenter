@@ -1,13 +1,14 @@
 (async function () {
   // Открытый тайтл уходит из рядов (spec kp-main-opened-movies, сценарий «Открытый фильм уходит из
   // рядов»; spec kp-main-opened-series): первая карточка ряда ROW открыта «ОК» -> её id в памяти MEMORY,
-  // в новой сборке Главной тайтла нет в этом ряду, в «Ещё» он есть. ROW и MEMORY задают
-  // opened-movies.sh (ряды 0–3, kp_opened_movies — плоский список id) и opened-series.sh (ряды 4–5,
-  // kp_opened_series — id внутри ids записей). Рядов «Топ новинок» на экране Главной нет до
+  // в новой сборке Главной тайтла нет в этом ряду, в «Ещё» он есть. ROW задают opened-movies.sh
+  // (ряды фильмов 0–3, память kp_opened_movies — плоский список id) и opened-series.sh (ряды сериалов
+  // 4–5, kp_opened_series — id внутри ids записей). Рядов «Топ новинок» на экране Главной нет до
   // прокрутки: их карточка открывается тем же Activity.push, что зовёт «ОК». Память и
   // kp_now_watching_seen (открытие снимает подъём карточки) возвращаются к прежнему значению в
   // finally, чтобы проверка не прятала тайтл у пользователя.
-  var SERIES = MEMORY === 'kp_opened_series';
+  var SERIES = ROW >= 4;
+  var MEMORY = SERIES ? 'kp_opened_series' : 'kp_opened_movies';
   var KEYS = [MEMORY, 'kp_now_watching_seen'];
   var TOP = 'Топ новинок: фильмы';
   var TOP_SERIES = 'Топ новинок: сериалы';

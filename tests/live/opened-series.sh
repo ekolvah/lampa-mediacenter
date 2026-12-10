@@ -18,6 +18,6 @@ echo "== рестарт Lampa: Главная собирается заново"
 restart_lampa
 for row in 4 5; do
   echo "== rows: ряд $row"
-  step rows "var ROW = $row, MEMORY = 'kp_opened_series';"
+  step rows "var ROW = $row;"
 done
 echo "OK: opened-series"
