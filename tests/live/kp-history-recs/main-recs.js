@@ -24,6 +24,13 @@
   items.forEach(function (l, i) {
     if (NOW_WATCHING.indexOf(l.data.url) !== -1 || l.data.url === NEWS_URL || l.data.url === SEASONS_URL) last = i;
   });
+  // «Ещё» ядро дописывает ряду, только когда тот прокручен в видимую область (onVisible): листаем
+  // Главную вниз, как пульт, пока «Ещё» не появится у последнего ряда рекомендаций.
+  var lastRec = items[last + TITLES.length];
+  for (var step = 0; step < items.length && lastRec && !lastRec.render(true).querySelector(MORE); step++) {
+    Lampa.Controller.move('down');
+    await Live.waitFor(function () { return lastRec.render(true).querySelector(MORE); }, 1000);
+  }
   var recs = TITLES.map(function (title, k) {
     var line = items[last + 1 + k];
     Live.check(line && line.data.title === title, 'за «Сейчас смотрят» нет «' + title + '», ряды: ' + titles.join(' | '));

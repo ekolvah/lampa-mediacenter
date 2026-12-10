@@ -41,8 +41,9 @@
     Live.check(!watched[key], name + ' есть в истории');
     Live.check(kp.indexOf(key) === -1, name + ' — тайтл KP-истории');
   });
+  // Сериал — по `name`: отрисовка дописывает сериалу `title`, фильму `name` — нет.
   items[last + 2].data.results.forEach(function (card) {
-    Live.check(card.name && !card.title, 'в ряду сезонов не сериал: ' + JSON.stringify(card).slice(0, 200));
+    Live.check(card.name,'в ряду сезонов не сериал: ' + JSON.stringify(card).slice(0, 200));
   });
   return 'ok: ' + report.join('; ') + '; в истории ' + Object.keys(watched).length + ', KP-тайтлов ' + kp.length;
 })()
