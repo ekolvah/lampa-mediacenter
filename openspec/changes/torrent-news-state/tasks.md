@@ -40,7 +40,7 @@
   памяти» — файл `state.json`, что в нём, когда сервис его не принимает и читает 30 дней (после
   деплоя скрипта), что ошибка записи — неудачный опрос. Проверка:
   `python scripts/ci_check.py --only links`; коммит группы.
-- [ ] 3.3 Снапшот по docs/snapshots-convention.md (`/data/debian/opt/torrent-news/torrent_news.py`),
+- [x] 3.3 Снапшот по docs/snapshots-convention.md (`/data/debian/opt/torrent-news/torrent_news.py`),
   `adb push tools/torrent_news.py`, рестарт сервиса; дождаться первого полного опроса
   (`bash tests/live/torrent-news.sh service`) и появления `state.json`. Проверка:
   `bash tests/live/torrent-news.sh restart service` — `stale` = `null` с непустыми `results` и `seasons`
@@ -50,7 +50,7 @@
 ## 4. Verify
 
 - [x] 4.1 `/simplify`, коммит его правок.
-- [ ] 4.2 `openspec validate --strict --all` и
+- [x] 4.2 `openspec validate --strict --all` и
   `pre-commit run --hook-stage manual --all-files --show-diff-on-failure`.
 
 ## 5. Deliver
