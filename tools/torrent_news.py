@@ -5,7 +5,10 @@
 3+ трекерах. Сопоставляет их с TMDB (сезон — с датой выхода не раньше чем за 60 дней до первой
 раздачи) и отдаёт `GET /news` → `{"stale": null | причина, "results": [карточка TMDB, …],
 "seasons": [{"season": номер, "card": карточка сериала TMDB}, …]}` по убыванию раздающих.
-Слушает только 127.0.0.1:9119, клиент — плагин Lampa `kp-reactions-fix` на той же приставке. Состояние только в памяти.
+Слушает только 127.0.0.1:9119, клиент — плагин Lampa `kp-reactions-fix` на той же приставке.
+Курсор и записи окна после каждого удачного опроса — в `state.json` рядом с `.env`: рестарт
+продолжает с курсора, файл другой версии скрипта или битый не принимается (design.md
+torrent-news-state).
 
 Ключ TMDB — `TMDB_API_KEY` в `.env` рядом со скриптом. Запуск в chroot:
 `/usr/bin/python3 /opt/torrent-news/torrent_news.py` (tools/start.d/torrent-news.sh), подробности —
@@ -16,6 +19,7 @@ import argparse
 import hashlib
 import json
 import logging
+import os
 import re
 import sys
 import threading
@@ -208,11 +212,73 @@ def collection_releases(torrents: dict[str, Any], now: datetime) -> dict[RecordK
 
 
 def save_state(path: Path, cursor: int, by_key: dict[str, dict[RecordKey, Releases]]) -> None:
-    raise NotImplementedError
+    """Курсор и записи окна атомарно в `path` (design.md torrent-news-state, решения 1 и 3).
+
+    Запись — `[вид, tag, name, original, first ISO, {трекер: sid}]`; ошибка не ловится."""
+    keys = {
+        key: [
+            [kind, r.tag, r.name, r.original, r.first.isoformat(), r.sids]
+            for (kind, _, _), r in records.items()
+        ]
+        for key, records in by_key.items()
+    }
+    data = json.dumps(
+        {"version": VERSION, "cursor": cursor, "keys": keys},
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    tmp = path.with_name(path.name + ".tmp")
+    with tmp.open("wb") as file:
+        file.write(data)
+        file.flush()
+        os.fsync(file.fileno())
+    os.replace(tmp, path)
+    log.info("state saved: %d records, %d bytes", sum(map(len, by_key.values())), len(data))
+
+
+def _typed(value: Any, kind: type) -> Any:
+    # `type is`, не `isinstance`: `True` — не `int` для файла состояния.
+    if type(value) is not kind:  # pylint: disable=unidiomatic-typecheck
+        raise ValueError(f"expected {kind.__name__}, got {value!r}")
+    return value
 
 
 def load_state(path: Path) -> tuple[int, dict[str, dict[RecordKey, Releases]]] | None:
-    raise NotImplementedError
+    """Курсор и записи из файла этой версии скрипта или `None` (решение 4).
+
+    Нет файла или другая версия — WARNING, остальное — ERROR; сервис не падает."""
+    fields = {kind.field for kind in KINDS}
+    try:
+        data = json.loads(path.read_bytes())
+        if data["version"] != VERSION:
+            log.warning("state %s is from another script version, reading the window", path)
+            return None
+        cursor = _typed(data["cursor"], int)
+        by_key: dict[str, dict[RecordKey, Releases]] = {}
+        for key, rows in _typed(data["keys"], dict).items():
+            records: dict[RecordKey, Releases] = {}
+            for row in _typed(rows, list):
+                kind, tag, name, original, first, sids = _typed(row, list)
+                if kind not in fields:
+                    raise ValueError(f"unknown kind {kind!r}")
+                record = Releases(
+                    _typed(name, str),
+                    _typed(original, str),
+                    _typed(tag, int),
+                    _created(_typed(first, str)),
+                    {_typed(t, str): _typed(sid, int) for t, sid in _typed(sids, dict).items()},
+                )
+                records[(kind, _norm(record.name), record.tag)] = record
+            by_key[key] = records
+    except FileNotFoundError:
+        log.warning("state %s missing, reading the window", path)
+        return None
+    except (OSError, ValueError, TypeError, KeyError):
+        # Трейсбек с причиной: файл не читается, не JSON или не того вида.
+        log.exception("state %s not accepted, reading the window", path)
+        return None
+    log.info("state loaded from %s: %d records", path, sum(map(len, by_key.values())))
+    return cursor, by_key
 
 
 @dataclass
@@ -257,6 +323,11 @@ class News:
         self._last_ok: datetime | None = None
         self._failure: str | None = None
         self._tmdb_error: str | None = None
+        loaded = load_state(state_path) if state_path is not None else None
+        if loaded is not None:
+            # Курсор не раньше окна: эквивалентно чистому старту (решение 4).
+            self._cursor = max(loaded[0], to_filetime(clock() - WINDOW))
+            self._by_key = loaded[1]
 
     def poll(self) -> float:
         """Один опрос; возвращает паузу до следующего. Любая ошибка — ERROR и `stale` (§IV)."""
@@ -266,7 +337,7 @@ class News:
             self._failed(f"JacRed poll failed: {err}")
             return RETRY_S
         except Exception as err:  # noqa: BLE001 — непредвиденное видно как stale, цикл живёт (решение 3)
-            self._failed(f"poll failed: {err!r}")
+            self._failed(f"poll failed: {type(err).__name__}: {err}")
             return RETRY_S
         return POLL_S
 
@@ -304,6 +375,9 @@ class News:
             self._tmdb_error = tmdb_error
             self._failure = None
             self._last_ok = now
+        if self._state_path is not None:
+            # Вне `_lock`: запись на eMMC не задерживает `/news`; ошибка — неудачный опрос.
+            save_state(self._state_path, cursor, self._by_key)
 
     def _merged(self, now: datetime) -> dict[RecordKey, Releases]:
         """Склейка по названию через все `Key`; вышедшие из окна уходят из памяти."""
@@ -580,7 +654,7 @@ def main(
     if key is None:
         log.error("TMDB_API_KEY is missing or empty in %s", env)
         sys.exit(1)
-    news = News(HttpJacRed(), HttpTmdb(key), lambda: datetime.now(UTC))
+    news = News(HttpJacRed(), HttpTmdb(key), lambda: datetime.now(UTC), env.parent / "state.json")
     server = build_server(news, args.port)
     log.info("listening on %s:%s", server.server_address[0], server.server_address[1])
     (run or _run)(news, server)

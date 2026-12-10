@@ -18,17 +18,17 @@
 
 ## 2. Файл состояния
 
-- [ ] 2.1 `save_state` (design.md, решения 1 и 3): записи вида из решения 1, `json.dumps` с
+- [x] 2.1 `save_state` (design.md, решения 1 и 3): записи вида из решения 1, `json.dumps` с
   `ensure_ascii=False` и компактными разделителями, временный `state.json.tmp`, `flush` +
   `os.fsync`, `os.replace`; INFO с числом записей и размером. `_poll` вызывает его после блока под
   `_lock`, ошибку не ловит. Проверка:
   `pytest tests/test_torrent_news.py -k "restart_resumes or write_failure"`.
-- [ ] 2.2 `load_state` и конструктор `News` (решение 4): сборка записей в один `try/except`,
+- [x] 2.2 `load_state` и конструктор `News` (решение 4): сборка записей в один `try/except`,
   явные проверки типов и вида записи, присваивание только после успеха; WARNING — нет файла или
   другая версия, ERROR — остальное; курсор при загрузке — `max(cursor, to_filetime(clock() -
   WINDOW))`, `_poll` не меняется. Проверка:
   `pytest tests/test_torrent_news.py -k "state or window"`.
-- [ ] 2.3 `main()`: `VERSION` — SHA-256 байтов скрипта, `state_path = env.parent / "state.json"`
+- [x] 2.3 `main()`: `VERSION` — SHA-256 байтов скрипта, `state_path = env.parent / "state.json"`
   (решения 2 и 5), докстринг модуля. Проверка: `pytest tests/test_torrent_news.py`; коммит группы.
 
 ## 3. Приставка и документ
