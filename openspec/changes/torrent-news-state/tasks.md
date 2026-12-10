@@ -33,10 +33,10 @@
 
 ## 3. Приставка и документ
 
-- [ ] 3.1 `tests/live/torrent-news/restart.sh` и шаг `restart` в `tests/live/torrent-news.sh`,
+- [x] 3.1 `tests/live/torrent-news/restart.sh` и шаг `restart` в `tests/live/torrent-news.sh`,
   не в наборе шагов по умолчанию (решение 6). Проверка: `bash -n` обоих файлов и
   `bash tests/live/torrent-news.sh` без аргументов не запускает `restart`.
-- [ ] 3.2 `docs/jacred-on-ugoos.md`, раздел «Новинки на торрентах»: вместо «состояние только в
+- [x] 3.2 `docs/jacred-on-ugoos.md`, раздел «Новинки на торрентах»: вместо «состояние только в
   памяти» — файл `state.json`, что в нём, когда сервис его не принимает и читает 30 дней (после
   деплоя скрипта), что ошибка записи — неудачный опрос. Проверка:
   `python scripts/ci_check.py --only links`; коммит группы.
