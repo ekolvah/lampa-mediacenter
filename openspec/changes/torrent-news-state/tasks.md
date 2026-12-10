@@ -5,16 +5,16 @@
 
 ## 1. RED
 
-- [ ] 1.1 Заглушка в `tools/torrent_news.py`: константа `VERSION`, функции `load_state(path)` и
+- [x] 1.1 Заглушка в `tools/torrent_news.py`: константа `VERSION`, функции `load_state(path)` и
   `save_state(path, cursor, by_key)`, бросающие `NotImplementedError`; `News(feed, tmdb, clock,
   state_path=None)` принимает путь и пока не использует. Без неё тесты падают на сборке, а это не RED.
-- [ ] 1.2 `tests/test_torrent_news.py`: помощник `make(..., state_path=None)`; файл состояния — в
+- [x] 1.2 `tests/test_torrent_news.py`: помощник `make(..., state_path=None)`; файл состояния — в
   `tmp_path`, «другая версия» — файл с `version`, не равной `VERSION`; ошибка записи — путь внутри
   несуществующего каталога. `test_unaccepted_state_reads_window` параметризован: `missing` и
   `other_version` проверяют WARNING, `truncated`, `wrong_shape` и `unknown_kind` — ERROR; во всех
   случаях первый запрос — «сейчас минус 30 дней». `test_restart_resumes_from_saved_cursor`
   проверяет и новый поиск «Вывоза» в двойнике TMDB. Тесты — по таблице «Scenario → test map» ниже.
-- [ ] 1.3 `agent-process check_red` с node ids новых тестов, коммит RED.
+- [x] 1.3 `agent-process check_red` с node ids новых тестов, коммит RED.
 
 ## 2. Файл состояния
 

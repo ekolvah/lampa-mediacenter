@@ -5,6 +5,9 @@ JacRed и TMDB — двойники в памяти за `JacRedFeed`/`TmdbSearc
 у каждой раздачи (design.md, Context). HTTP-адаптеры проверяются на локальном сервере.
 """
 
+# Тесты одного сервиса по сценариям его spec, карта — tasks.md change.
+# pylint: disable=too-many-lines
+
 import json
 import logging
 import socket
@@ -25,14 +28,17 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 
 from torrent_news import (  # noqa: E402
+    POLL_S,
     RETRY_S,
     FeedError,
     HttpJacRed,
     HttpTmdb,
     News,
+    Releases,
     TmdbError,
     build_server,
     main,
+    save_state,
     to_filetime,
 )
 
@@ -180,11 +186,16 @@ class Clock:
         return self.now
 
 
-def make(*pages: Any, tmdb: FakeTmdb | None = None, clock: Clock | None = None) -> tuple:
+def make(
+    *pages: Any,
+    tmdb: FakeTmdb | None = None,
+    clock: Clock | None = None,
+    state_path: Path | None = None,
+) -> tuple:
     feed = FakeFeed(*pages)
     tmdb = tmdb or FakeTmdb()
     clock = clock or Clock()
-    return News(feed, tmdb, clock), feed, tmdb, clock
+    return News(feed, tmdb, clock, state_path), feed, tmdb, clock
 
 
 def titles(news: News) -> list[str]:
@@ -200,6 +211,13 @@ def warned(caplog: pytest.LogCaptureFixture, *needles: str) -> bool:
         r.levelno == logging.WARNING and all(n in r.getMessage() for n in needles)
         for r in caplog.records
     )
+
+
+def filetime(moment: datetime) -> int:
+    return UNIX_FILETIME + int(moment.timestamp()) * 10**7
+
+
+WINDOW_START = datetime(2026, 11, 5, tzinfo=UTC)
 
 
 # --- Опрос JacRed ---
@@ -220,8 +238,118 @@ def test_poll_reads_pages_until_nextread_false() -> None:
 def test_first_poll_starts_30_days_back() -> None:
     news, feed, _, _ = make()
     news.poll()
-    start = datetime(2026, 11, 5, tzinfo=UTC)
-    assert feed.times == [UNIX_FILETIME + int(start.timestamp()) * 10**7]
+    assert feed.times == [filetime(WINDOW_START)]
+
+
+# --- Состояние между рестартами ---
+
+
+def vyvoz_record(first: datetime = datetime(2026, 11, 25, tzinfo=UTC)) -> Releases:
+    return Releases("Вывоз", "", 2026, first, dict.fromkeys(TRACKERS3, 10))
+
+
+def test_restart_resumes_from_saved_cursor(tmp_path: Path) -> None:
+    state = tmp_path / "state.json"
+    polled = datetime(2026, 12, 4, 23, tzinfo=UTC)
+    first, *_ = make(
+        page(collection("k", *on_trackers("Вывоз", "2026-11-25"), file_time=to_filetime(polled))),
+        state_path=state,
+    )
+    first.poll()
+    news, feed, tmdb, _ = make(state_path=state)
+    assert news.poll() == POLL_S
+    assert feed.times == [filetime(polled)]
+    assert ("Вывоз", 2026) in tmdb.calls
+    assert titles(news) == ["Вывоз"]
+
+
+def test_saved_cursor_older_than_window_clamped(tmp_path: Path) -> None:
+    state = tmp_path / "state.json"
+    old = Releases(
+        "Старьё", "", 2026, datetime(2026, 10, 15, tzinfo=UTC), dict.fromkeys(TRACKERS3, 10)
+    )
+    records = {("results", "вывоз", 2026): vyvoz_record(), ("results", "старье", 2026): old}
+    save_state(state, filetime(datetime(2026, 10, 1, tzinfo=UTC)), {"k": records})
+    news, feed, _, _ = make(state_path=state)
+    news.poll()
+    assert feed.times == [filetime(WINDOW_START)]
+    assert titles(news) == ["Вывоз"]
+
+
+def _set_version(state: Path) -> None:
+    data = json.loads(state.read_text(encoding="utf-8"))
+    data["version"] = "other"
+    state.write_text(json.dumps(data), encoding="utf-8")
+
+
+def _truncate(state: Path) -> None:
+    text = state.read_text(encoding="utf-8")
+    state.write_text(text[: len(text) // 2], encoding="utf-8")
+
+
+def _record_field(index: int, value: Any) -> Any:
+    def corrupt(state: Path) -> None:
+        data = json.loads(state.read_text(encoding="utf-8"))
+        data["keys"]["k"][0][index] = value
+        state.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+    return corrupt
+
+
+@pytest.mark.parametrize(
+    ("corrupt", "level"),
+    [
+        pytest.param(Path.unlink, logging.WARNING, id="missing"),
+        pytest.param(_set_version, logging.WARNING, id="other_version"),
+        pytest.param(_truncate, logging.ERROR, id="truncated"),
+        pytest.param(_record_field(1, "2026"), logging.ERROR, id="wrong_shape"),
+        pytest.param(_record_field(0, "trailers"), logging.ERROR, id="unknown_kind"),
+    ],
+)
+def test_unaccepted_state_reads_window(
+    tmp_path: Path, corrupt: Any, level: int, caplog: pytest.LogCaptureFixture
+) -> None:
+    state = tmp_path / "state.json"
+    save_state(state, to_filetime(NOW), {"k": {("results", "вывоз", 2026): vyvoz_record()}})
+    corrupt(state)
+    with caplog.at_level(logging.WARNING):
+        news, feed, _, _ = make(state_path=state)
+    assert [r.levelno for r in caplog.records if "state" in r.getMessage()] == [level]
+    assert news.answer()["results"] == []
+    assert news.poll() == POLL_S
+    assert feed.times == [filetime(WINDOW_START)]
+    assert titles(news) == []
+
+
+def test_state_write_failure_fails_poll(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    state = tmp_path / "missing" / "state.json"
+    news, feed, _, _ = make(
+        page(collection("k", *on_trackers("Вывоз", "2026-11-25"))), state_path=state
+    )
+    with caplog.at_level(logging.ERROR):
+        delay = news.poll()
+    assert delay == RETRY_S
+    assert titles(news) == ["Вывоз"]
+    assert "state.json" in news.answer()["stale"]
+    assert any(r.levelno == logging.ERROR for r in caplog.records)
+    state.parent.mkdir()
+    assert news.poll() == POLL_S
+    assert news.answer()["stale"] is None
+    assert state.is_file()
+
+
+def test_main_reads_state_beside_env(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    env = tmp_path / ".env"
+    env.write_text("TMDB_API_KEY=k" + "ey\n", encoding="utf-8")
+    state = tmp_path / "state.json"
+    save_state(state, to_filetime(NOW), {"k": {("results", "вывоз", 2026): vyvoz_record()}})
+    with caplog.at_level(logging.INFO):
+        main([], env_path=env, run=lambda _news, server: server.server_close())
+    assert any(
+        r.levelno == logging.INFO and "loaded" in r.getMessage() and str(state) in r.getMessage()
+        for r in caplog.records
+    )
+    assert not any(r.levelno >= logging.WARNING for r in caplog.records)
 
 
 # --- Качественная раздача ---

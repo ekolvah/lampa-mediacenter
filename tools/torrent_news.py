@@ -13,6 +13,7 @@ docs/jacred-on-ugoos.md.
 """
 
 import argparse
+import hashlib
 import json
 import logging
 import re
@@ -52,6 +53,8 @@ _CAM = re.compile(
 _CYRILLIC = re.compile(r"[а-яё]", re.IGNORECASE)
 _NOT_ALNUM = re.compile(r"[\W_]+")
 _FILETIME_EPOCH = datetime(1601, 1, 1, tzinfo=UTC)
+# Версия файла состояния — хеш самого скрипта (design.md torrent-news-state, решение 2).
+VERSION = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 
 log = logging.getLogger("torrent_news")
 
@@ -204,6 +207,14 @@ def collection_releases(torrents: dict[str, Any], now: datetime) -> dict[RecordK
     return records
 
 
+def save_state(path: Path, cursor: int, by_key: dict[str, dict[RecordKey, Releases]]) -> None:
+    raise NotImplementedError
+
+
+def load_state(path: Path) -> tuple[int, dict[str, dict[RecordKey, Releases]]] | None:
+    raise NotImplementedError
+
+
 @dataclass
 class NotFound:
     at: datetime
@@ -225,8 +236,15 @@ def _date(value: Any) -> datetime | None:
 class News:
     """Опрос JacRed, отбор, сопоставление с TMDB и ответ `/news` (design.md, решения 4–6)."""
 
-    def __init__(self, feed: JacRedFeed, tmdb: TmdbSearch, clock: Callable[[], datetime]) -> None:
+    def __init__(
+        self,
+        feed: JacRedFeed,
+        tmdb: TmdbSearch,
+        clock: Callable[[], datetime],
+        state_path: Path | None = None,
+    ) -> None:
         self._feed = feed
+        self._state_path = state_path
         self._tmdb = tmdb
         self._clock = clock
         self._lock = threading.Lock()
