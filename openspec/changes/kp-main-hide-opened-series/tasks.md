@@ -19,16 +19,16 @@
 
 ## 2. Память и правило
 
-- [ ] 2.1 `plugins/kp-reactions-fix.js`: `SERIES_KEY`; `editSeries(fn)` по образцу `editSeen()` на
+- [x] 2.1 `plugins/kp-reactions-fix.js`: `SERIES_KEY`; `editSeries(fn)` по образцу `editSeen()` на
   `readIds()` / `writeIds()`; `rememberSeries(ids, season)` через неё — поиск записи по общему id, слияние `ids`, `s`/`n` по требованию «Память
   открытых сериалов», запись в конец, лимит 300 (решение 1). Проверка: тесты «Память открытых
   сериалов» зелёные (`node --test tests/js/kp-reactions-fix.test.js`).
-- [ ] 2.2 `trailerSeason()` отдаёт и сырой сезон `lastSeason()`; запись в `ready()` обёртки `full`
+- [x] 2.2 `trailerSeason()` отдаёт и сырой сезон `lastSeason()`; запись в `ready()` обёртки `full`
   `tmdb`/`cub` вместо `rememberSeasons()` и в колбэке `resolveTitle()` обёртки `KP.full` для
   `isTvCard` (решение 2). Проверка: тот же прогон.
-- [ ] 2.3 Удаление `kp_torrent_seasons_opened` при запуске; удалить `readSeasonsOpened()`,
+- [x] 2.3 Удаление `kp_torrent_seasons_opened` при запуске; удалить `readSeasonsOpened()`,
   `rememberSeasons()`, `seasonKey()` (решение 6). Проверка: тест «Старый ключ удалён» зелёный.
-- [ ] 2.4 `hiddenSet()`: ветка сериалов по требованию «Скрытый сериал» — память, история `tmdb`/`cub`
+- [x] 2.4 `hiddenSet()`: ветка сериалов по требованию «Скрытый сериал» — память, история `tmdb`/`cub`
   с наибольшим `number_of_seasons` в том же цикле, KP-история, найденные тайтлы KP-истории (решение 3).
   Проверка: тесты «Скрытый сериал» зелёные. Коммит группы.
 
