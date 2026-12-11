@@ -114,3 +114,13 @@ test('keepStorage: step error wins over pending checks', async () => {
   }), /шаг упал/);
   assert.strictEqual(live.items.get(KEY), 'A');
 });
+
+test('keepStorage: plugin gone after step fails and restores', async () => {
+  const live = load({ [KEY]: 'A' }, 0);
+  await assert.rejects(live.ctx.keepStorage([KEY], async () => {
+    live.items.set(KEY, 'B');
+    live.ctx.Lampa.Api.sources.KP = undefined;
+    return 'ok';
+  }), /нет KP\.__season_checks/);
+  assert.strictEqual(live.items.get(KEY), 'A');
+});
