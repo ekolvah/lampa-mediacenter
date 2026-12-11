@@ -34,19 +34,19 @@ async function keepStorage(keys, fn) {
   var pending = await seasonChecksDone();
   Live.check(!pending, pending);
   var before = keys.map(function (key) { return window.localStorage.getItem(key); });
-  var failed = true;
+  var result;
   try {
-    var result = await fn();
-    failed = false;
-    return result;
+    result = await fn();
   } finally {
     pending = await seasonChecksDone();
     keys.forEach(function (key, i) {
       Lampa.Storage.set(key, before[i] === null ? '' : before[i], true);
       if (before[i] === null) window.localStorage.removeItem(key);
     });
-    if (!failed) Live.check(!pending, pending);
   }
+  // Сюда доходит, только если fn не упал: его причина важнее причины ожидания.
+  Live.check(!pending, pending);
+  return result;
 }
 
 // Штатные ряды Главной KP по url коллекции, как NOW_WATCHING в plugins/kp-reactions-fix.js.

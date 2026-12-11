@@ -16,12 +16,13 @@ const KEY = 'kp_opened_series';
 // счётчика). at(ms, fn) ставит событие на виртуальное время ms: так проверка сезона отвечает позже.
 function load(store, checks) {
   const items = new Map(Object.entries(store));
-  const events = [];
+  let events = [];
   let now = 0;
-  const fire = () => events.filter((e) => e.ms <= now).forEach((e) => {
-    events.splice(events.indexOf(e), 1);
-    e.fn();
-  });
+  const fire = () => {
+    const due = events.filter((e) => e.ms <= now);
+    events = events.filter((e) => e.ms > now);
+    due.forEach((e) => e.fn());
+  };
   const KP = {};
   if (checks !== undefined) KP.__season_checks = checks;
   const ctx = {
@@ -31,10 +32,8 @@ function load(store, checks) {
       removeItem: (k) => items.delete(k),
     },
     Lampa: {
-      Storage: {
-        set: (k, v) => items.set(k, typeof v === 'string' ? v : JSON.stringify(v)),
-        get: (k) => items.get(k),
-      },
+      // keepStorage возвращает ключи текстом из localStorage.
+      Storage: { set: (k, v) => items.set(k, v) },
       Api: { sources: { KP } },
     },
     Date: { now: () => now },
