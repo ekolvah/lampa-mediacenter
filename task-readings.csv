@@ -41,3 +41,4 @@ pr,change,task_id,start,merged_at,hours,agent_hours,lines,plan_rounds,code_round
 173,torrent-seasons-row,issue-157,2026-12-09T17:45:38Z,2026-12-10T06:31:26Z,12.76,1.80,2196,2,3,37.0715,499,15,11,13,
 176,torrent-news-state,issue-174,2026-12-10T06:39:50Z,2026-12-10T18:16:19Z,11.61,,708,2,2,14.5616,212,10,3,3,agent_hours: no reset-free active time of 2640e9c7-700e-469c-80cf-23b23cf5cdef
 179,kp-main-hide-opened-series,issue-159,2026-12-10T06:39:33Z,2026-12-11T06:03:36Z,23.40,,1738,3,1,46.1090,552,13,3,17,agent_hours: no reset-free active time of 7bd527ea-c91f-4ebd-84de-32f4f0fce544
+181,live-tests-opened-memory,issue-180,2026-12-11T05:26:11Z,2026-12-11T06:06:30Z,0.67,0.32,452,3,2,4.4088,90,3,0,1,
