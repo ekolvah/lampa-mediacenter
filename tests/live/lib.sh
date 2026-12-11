@@ -13,7 +13,11 @@ step() {
   { cat "${libs[@]}"; printf '%s\n' "${2:-}"; cat "$DIR/$1.js"; } | python tools/cdp.py
 }
 
+# WebView пишет localStorage на диск с задержкой: force-stop сразу после записи теряет её (проверено на
+# приставке: без паузы ключа после рестарта нет, с паузой 15 с — есть). Пауза — перед каждым рестартом:
+# запись мог оставить и шаг этого скрипта, и возврат памяти (keepStorage) предыдущего.
 restart_lampa() {
+  sleep 15
   adb_sh "am force-stop top.rootu.lampa"
   adb_sh "monkey -p top.rootu.lampa -c android.intent.category.LAUNCHER 1" >/dev/null 2>&1
   sleep 15

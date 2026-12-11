@@ -16,7 +16,7 @@
 
 ## 3. Живой тест
 
-- [ ] 3.1 `tests/live/opened-movies/rows.js` внутри `keepStorage(KEYS, …)` и ожидание нуля счётчика
+- [x] 3.1 `tests/live/opened-movies/rows.js` внутри `keepStorage(KEYS, …)` и ожидание нуля счётчика
   (design.md, решения 1 и 3); пауза в `restart_lampa`, копии в `now-watching.sh` и
   `kp-history-recs.sh` убраны (решение 4). Проверка: `node --check` склейки `tests/live/lib.js` +
   `rows.js`, `bash -n tests/live/*.sh`.
