@@ -1,0 +1,41 @@
+{
+  "verdict": "approve",
+  "round": 3,
+  "reviewer": "architect-reviewer",
+  "reasoning": "Both causes are observed, and keepStorage over all three memory keys, starting before the first loadMain, closes them for both scripts with the project's existing fixture; the round-2 finding is applied.",
+  "classes": {
+    "simpler": {
+      "evidence": "design.md Decisions 1: reusing the keepStorage fixture (tests/live/lib.js:20) is the simplest option; the plugin counter alternative is rejected on the observation in proposal.md Why (no write within 30 s after the step).",
+      "result": "ok"
+    },
+    "map": {
+      "evidence": ".openspec.yaml skip_specs: true, no spec deltas; tasks.md Scenario -> test map names the two existing scenarios the edited step proves (opened-movies.sh / opened-series.sh, step rows).",
+      "result": "ok"
+    },
+    "red": {
+      "evidence": "tasks.md 1.1 `no RED`: only a live JS step changes and no pytest covers it; reproduction is the recorded observation run, verification is task 2.1.",
+      "result": "ok"
+    },
+    "platform": {
+      "evidence": "Cause 1 (a direct localStorage write leaves the Lampa.Storage.get cache stale) is observed in proposal.md Why at 5.7 s. That Lampa.Storage.set(key, text, true) refreshes the cache is already on record in openspec/changes/archive/2026-12-11-live-tests-opened-memory/design.md:8-13. Cause 2 (loadMain -> seasonCheck -> recordSeason pushes a kp_opened_series record, plugins/kp-reactions-fix.js:1349,1388-1395) is observed at 1.0 s. The round-2 gap (movie steps' loadMain writing kp_opened_series) is now covered: KEYS holds all three keys for every row (design.md Decisions 1, proposal.md What Changes), and the step's own check reads MEMORY. The implementer must replace KEYS[0] at rows.js:69,74 with MEMORY, as decision 1 states.",
+      "result": "ok"
+    },
+    "replaced": {
+      "evidence": "No project-declared input is replaced and no guard is dropped. The step's own before/finally gives way to keepStorage over a superset of the same keys, snapshotted earlier and restored through Lampa.Storage.set.",
+      "result": "ok"
+    },
+    "catcher": {
+      "evidence": "design.md Risks names task 2.1 as the catcher for a late season-check write: snapshots of all three keys right after and 30 s after both scripts, on the device, on this branch, before the PR. It is reached in the case it is meant to catch.",
+      "result": "ok"
+    },
+    "length": {
+      "evidence": "No rule or spec sentence is added or edited (skip_specs); only the step comment in rows.js changes, under task 2.1.",
+      "result": "ok"
+    },
+    "bespoke": {
+      "evidence": "design.md Standard approach names the setup/teardown fixture keepStorage, already used by torrent-news/home.js and now-watching/new-first-check.js; convincing. The plan adds no script or check.",
+      "result": "ok"
+    }
+  },
+  "scenario_coverage": []
+}
