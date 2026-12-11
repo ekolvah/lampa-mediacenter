@@ -20,7 +20,7 @@
   (design.md, решения 1 и 3); пауза в `restart_lampa`, копии в `now-watching.sh` и
   `kp-history-recs.sh` убраны (решение 4). Проверка: `node --check` склейки `tests/live/lib.js` +
   `rows.js`, `bash -n tests/live/*.sh`.
-- [ ] 3.2 Прогон на приставке (`adb connect 192.168.10.5:5555`):
+- [x] 3.2 Прогон на приставке (`adb connect 192.168.10.5:5555`):
   - снапшот по `docs/snapshots-convention.md`, плагин — по sha ветки (`cdp.py`, ключ `plugins`);
   - снимки `kp_opened_movies`, `kp_opened_series`, `kp_now_watching_seen` до прогона;
   - `bash tests/live/opened-movies.sh`, сразу `bash tests/live/opened-series.sh` → оба OK;
