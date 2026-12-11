@@ -698,6 +698,9 @@
 
     if (!KP || !cub || !tmdb || KP.__reactions_patched) return;
 
+    // Число незавершённых проверок сезона скрытых сериалов всех сборок (spec kp-main-opened-series,
+    // «Счётчик проверок сезона») — только для живой проверки tests/live/opened-movies/rows.js.
+    KP.__season_checks = 0;
     var orgFull = KP.full;
 
     KP.full = function (params, oncomplite, onerror) {
@@ -1366,6 +1369,7 @@
         running = true;
         var item = queue.shift();
         function got(last, reason, tvId) {
+          KP.__season_checks--;
           if (last) recordSeason(item, last.number, tvId);
           else console.warn('kp-reactions-fix: season of hidden series not checked', cardName(item.card), reason);
           running = false;
@@ -1380,6 +1384,7 @@
         if (queued[key]) return;
         queued[key] = true;
         queue.push({ card: card, keys: keys, s: s });
+        KP.__season_checks++;
         next();
       };
     }

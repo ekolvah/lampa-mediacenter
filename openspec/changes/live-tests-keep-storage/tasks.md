@@ -11,7 +11,7 @@
 
 ## 2. Плагин
 
-- [ ] 2.1 Счётчик `KP.__season_checks` в `seasonCheck` (`plugins/kp-reactions-fix.js`), design.md,
+- [x] 2.1 Счётчик `KP.__season_checks` в `seasonCheck` (`plugins/kp-reactions-fix.js`), design.md,
   решение 2. Проверка: `python -m pytest tests/test_plugin_js.py`. Коммит группы.
 
 ## 3. Живой тест
