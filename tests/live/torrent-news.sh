@@ -7,11 +7,10 @@
 #   home    — оба ряда в первой порции Главной KP (spec kp-main-torrent-news-row,
 #             kp-main-torrent-seasons-row);
 #   more    — 1-я страница «Ещё» каждого ряда = первые 20 записей его поля ответа сервиса;
-#   opened  — открытый из ряда сезон уходит из ряда, в «Ещё» остаётся (память возвращается);
 #   restart — рестарт сервиса с state.json, `stale` = null не дольше 300 с (change
 #             torrent-news-state); не в наборе по умолчанию: перезапускает живой сервис,
 #             запуск — `restart service`.
-# Открытый фильм уходит из ряда — tests/live/opened-movies.sh.
+# Открытый фильм уходит из ряда — tests/live/opened-movies.sh, сериал — tests/live/opened-series.sh.
 # Аргументы — шаги по именам, без аргументов — все, кроме restart. Код выхода — итог: JS-шаг бросает исключение ->
 # cdp.py выходит с 1 -> set -e.
 #
@@ -24,7 +23,7 @@ cd "$(dirname "$0")/../.."
 DIR=tests/live/torrent-news
 source tests/live/lib.sh
 JACRED_LAN=${JACRED_LAN:-http://${UGOOS%:*}:9117/}
-all='service lan home more opened'
+all='service lan home more'
 steps=${*:-$all}
 
 for s in $steps; do
@@ -50,10 +49,6 @@ for s in $steps; do
       step more "var FIELD = 'results', ROW_URL = NEWS_URL;"
       echo "== more: 1-я страница «Ещё» сезонов"
       step more "var FIELD = 'seasons', ROW_URL = SEASONS_URL;"
-      ;;
-    opened)
-      echo "== opened: открытый сезон уходит из ряда"
-      step opened
       ;;
     restart)
       echo "== restart: рестарт сервиса продолжает с state.json"
