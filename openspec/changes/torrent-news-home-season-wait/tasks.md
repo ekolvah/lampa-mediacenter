@@ -5,7 +5,7 @@
 
 ## 1. RED
 
-- [ ] 1.1 `tests/js/live-lib.test.js`: `tests/live/lib.js` в `node:vm` по образцу `load()` из
+- [x] 1.1 `tests/js/live-lib.test.js`: `tests/live/lib.js` в `node:vm` по образцу `load()` из
   `tests/js/kp-reactions-fix.test.js`: двойники `localStorage`, `Lampa.Storage.set/get`,
   `Lampa.Api.sources.KP` (`lib.js` читает `window.localStorage`: в контексте нужен `window`), а также `setTimeout` и `Date` контекста, чтобы таймаут 10 с `Live.waitFor`
   проходил без реального ожидания. Тесты — из карты ниже. Glob `tests/js/*.test.js` в
