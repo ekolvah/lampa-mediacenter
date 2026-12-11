@@ -27,7 +27,7 @@
   ][ROW];
 
   await waitHome();
-  var line = lines().filter(function (l) { return spec.is(l.data); })[0];
+  var line = lines().filter(function (l) { return spec.is(l.data) && l.data.results.length; })[0];
   var row = line ? line.data : (await loadMain(spec.is)).filter(spec.is)[0];
   Live.check(row && row.results.length, 'нет ряда «' + spec.title + '»');
   var film = row.results[0];

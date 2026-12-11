@@ -5,8 +5,12 @@
 - В обёртке `tmdb.full`/`cub.full` (`plugins/kp-reactions-fix.js`, около строки 663) `markOpened`
   синхронный. Записи `rememberOpened`/`rememberSeries` делаются в `ready()`, до `oncomplite`. Поэтому
   после `oncomplite` память открытых уже записана.
-- `readIds` читает ключ без кэша. Возвращённое через `localStorage.setItem` значение видно следующей
-  сборке.
+- `readIds` читает ключ через `Lampa.Storage.get`, а у него кэш `readed`: прямая запись в
+  `localStorage` его не трогает. Наблюдение на приставке 2026-12-11 (`cdp.py`): после
+  `localStorage.removeItem('kp_opened_movies')` `Lampa.Storage.get` вернул те же 205 id; `loadMain` с
+  памятью, опустошённой через `removeItem`, дал те же 12 карточек «Новинок», что и с памятью, а через
+  `Lampa.Storage.set(key, [], true)` — 20. `Lampa.Storage.set` обновляет кэш и пишет в `localStorage`
+  тот же текст, если передать ему строку.
 - Сборка Главной (`loadMain` в `tests/live/lib.js`) пишет `kp_now_watching_seen` (`editSeen`).
 - `cdp.py` ждёт ответа страницы на сокете с `timeout=20` (`tools/cdp.py:47`). При обрыве сокета
   скрипт в странице не останавливается, и его `finally` выполнится. Страницу останавливает только
@@ -39,7 +43,8 @@ none found: искал готовый помощник изоляции `localSt
 
 1. **Помощник `keepStorage(keys, fn)` в `tests/live/lib.js`.**
    - Снимает `localStorage` ключей `keys` и выполняет `await fn()`.
-   - В `finally` возвращает ключи: `null` — `removeItem`, иначе `setItem`.
+   - В `finally` возвращает ключи через `Lampa.Storage.set(key, текст, true)` (без события), чтобы
+     обновился и кэш; `null` — пустая строка, затем `removeItem`.
 
    Шаблон из `rows.js` иначе появился бы ещё в двух шагах.
 2. **Шаг `OPENED = false` открывает тайтл внутри `keepStorage`.**
@@ -61,7 +66,7 @@ none found: искал готовый помощник изоляции `localSt
 3. **Карточки торрент-рядов — по данным плагина с пустой памятью открытых.**
    - Экранная часть `home.js` без изменений: ряд, не «неполный», заголовок, место, «Ещё».
    - Внутри `keepStorage` по ключам `kp_opened_movies`, `kp_opened_series`, `kp_now_watching_seen`:
-     обе памяти опустошаются, затем `loadMain`.
+     обе памяти опустошаются через `Lampa.Storage.set(key, [], true)`, затем `loadMain`.
    - По этим рядам проверяются:
      - 1–20 карточек;
      - источник `tmdb`;

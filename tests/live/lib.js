@@ -15,15 +15,16 @@ var Live = {
 };
 
 // Выполнить fn и в finally вернуть ключи localStorage keys к значениям до вызова: шаг не оставляет
-// следов в памяти пользователя.
+// следов в памяти пользователя. Возврат — через Lampa.Storage.set без события: он пишет тот же текст
+// и обновляет кэш Lampa.Storage.get, который прямая запись в localStorage не трогает.
 async function keepStorage(keys, fn) {
   var before = keys.map(function (key) { return window.localStorage.getItem(key); });
   try {
     return await fn();
   } finally {
     keys.forEach(function (key, i) {
+      Lampa.Storage.set(key, before[i] === null ? '' : before[i], true);
       if (before[i] === null) window.localStorage.removeItem(key);
-      else window.localStorage.setItem(key, before[i]);
     });
   }
 }

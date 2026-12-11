@@ -27,13 +27,13 @@
 
 ## 3. torrent-news home
 
-- [ ] 3.1 `tests/live/torrent-news/home.js` по design.md, решение 3:
+- [x] 3.1 `tests/live/torrent-news/home.js` по design.md, решение 3:
   - экранная часть без изменений;
   - карточки обоих рядов — по `loadMain` с пустыми памятями открытых;
   - `keepStorage` по обеим памятям и `kp_now_watching_seen`;
   - обновить комментарий шага.
 
-- [ ] 3.2 `tests/live/opened-movies/rows.js:47` по design.md, решение 5: фильтр строки дополняется
+- [x] 3.2 `tests/live/opened-movies/rows.js:47` по design.md, решение 5: фильтр строки дополняется
   условием `&& l.data.results.length`.
 
   Проверка (3.1 и 3.2):
