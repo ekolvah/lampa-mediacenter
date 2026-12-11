@@ -15,10 +15,10 @@ var Live = {
 };
 
 // Дождаться конца проверок сезона плагина (KP.__season_checks, не дольше 10 с); не дождался — текст
-// причины, иначе ''.
+// причины, иначе ''. Не бросает: keepStorage зовёт её в finally до возврата ключей.
 async function seasonChecksDone() {
   var KP = Lampa.Api.sources.KP;
-  if (typeof KP.__season_checks !== 'number') return 'нет KP.__season_checks: плагин без счётчика проверок сезона';
+  if (!KP || typeof KP.__season_checks !== 'number') return 'нет KP.__season_checks: плагин без счётчика проверок сезона';
   var done = await Live.waitFor(function () { return KP.__season_checks === 0; }, 10000);
   return done ? '' : 'проверки сезона не закончились за 10 с: ' + KP.__season_checks;
 }
