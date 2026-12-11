@@ -39,15 +39,45 @@
    - Без шага сериал не записывается. После возврата ключей и рестарта Lampa снимки через 15 и 45 с
      совпали с исходным, `KP_12928878` в памяти нет: сборка на экране ряд «Топ новинок» не строит.
 
-Записи проверки сезона после `finally` шага прогон не показал.
+Записи проверки сезона после `finally` шага этот прогон не показал. Второй прогон их показал.
+
+Прогон 2026-12-11 с `rows.js` внутри `keepStorage` (решение 1). Плагин тот же. Скрипты подряд,
+`opened-movies.sh`, затем `opened-series.sh`. Оба OK, `kp_now_watching_seen` совпал. В двух других
+ключах осталась запись последнего шага каждого скрипта: фильм ряда 3 `KP_6359318` (три id) и
+`{ids:[294607], s:1, n:1}` из ряда 5. Хук записей со стеком нашёл ещё две причины.
+
+3. **Проверка сезона пишет после возврата.** Время — от начала шага ряда 5:
+
+   | с | запись | стек |
+   |---|---|---|
+   | 0.6 | `editSeries`, + `294607` | `rememberSeries` ← открытие карточки |
+   | 1.9 | `keepStorage`, 12 записей | возврат ключей |
+   | 2.1 | `editSeries`, + `294607` | `recordSeason` ← `got` ← ответ `tmdb.get` |
+
+   Шаг вернулся на 2.4 с.
+   - Вторая сборка Главной в шаге скрывает только что открытый сериал и ставит его в очередь проверки
+     сезона.
+   - Ответ TMDB приходит после возврата ключей. `recordSeason` записи уже не находит и дописывает
+     новую (spec kp-main-opened-series, «Сезон скрытого сериала»).
+   - Узнать, что очередь пуста, шаг не может: она внутри плагина.
+4. **`force-stop` сразу после возврата теряет его.** WebView пишет `localStorage` на диск с
+   задержкой, это уже записано в `tools/README.md` и `tests/live/now-watching.sh`.
+   - `opened-series.sh` начинается с рестарта Lampa сразу после последнего шага `opened-movies.sh`.
+   - Зонд 2026-12-11: `localStorage.setItem` и сразу `restart_lampa` — после рестарта ключа нет
+     (2 из 2); с паузой 6 с — есть.
 
 ## What Changes
 
-- `tests/live/opened-movies/rows.js`: весь шаг, начиная с `waitHome`, — внутри
-  `keepStorage(KEYS, …)`. Свои `before`/`finally` удаляются. Снимок снимается до первой сборки
-  Главной, а возврат идёт через `Lampa.Storage.set`.
+- `tests/live/opened-movies/rows.js`: после `waitHome` и нуля счётчика (ниже) остаток шага — внутри
+  `keepStorage(KEYS, …)`. Свои `before`/`finally` удаляются. Снимок снимается до `loadMain` шага, а
+  возврат идёт через `Lampa.Storage.set`.
 - `KEYS` для всех рядов — `kp_opened_movies`, `kp_opened_series`, `kp_now_watching_seen`. Любая
   `loadMain` строит и ряды сериалов, так что запись причины 2 возможна и в шагах фильмов.
+- Плагин держит `KP.__season_checks` — число незавершённых проверок сезона.
+- Шаг ждёт его нуля до снимка и до возврата ключей, в том числе после падения шага. Не дождался за
+  10 с — шаг падает с причиной.
+- `restart_lampa` (`tests/live/lib.sh`) ждёт 15 с перед `force-stop`, пока память ляжет на диск. Копии
+  этой паузы в `now-watching.sh` и `kp-history-recs.sh` уходят.
 
 ## Capabilities
 
@@ -57,9 +87,16 @@
 
 ### Modified Capabilities
 
-Нет: меняется живой тест, а не поведение (`skip_specs: true`).
+- `kp-main-opened-series`: требование «Счётчик проверок сезона».
 
 ## Impact
 
-- Правится `tests/live/opened-movies/rows.js`.
-- Плагин, юнит-тесты и доки не меняются.
+- `plugins/kp-reactions-fix.js`: счётчик в `seasonCheck`.
+- `tests/js/kp-reactions-fix.test.js`: четыре теста счётчика.
+- `tests/live/opened-movies/rows.js`, заголовки `tests/live/opened-movies.sh` и
+  `tests/live/opened-series.sh`.
+- `tests/live/lib.sh`, `tests/live/now-watching.sh`, `tests/live/kp-history-recs.sh`.
+- `docs/lampa-config-review.md` не меняется: поле только для живой проверки, как `KP.__history_recs`.
+- Приставка: на время живой проверки плагин подключается по sha ветки, со снапшотом; потом
+  возвращается прежний sha.
+

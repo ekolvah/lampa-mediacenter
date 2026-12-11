@@ -1,39 +1,39 @@
 {
   "verdict": "approve",
-  "round": 3,
+  "round": 6,
   "reviewer": "architect-reviewer",
-  "reasoning": "Both causes are observed, and keepStorage over all three memory keys, starting before the first loadMain, closes them for both scripts with the project's existing fixture; the round-2 finding is applied.",
+  "reasoning": "Every finding from rounds 4 and 5 is applied. Each of the four causes is observed and closed by the smallest mechanism: keepStorage for causes 1 and 2, the counter wait (also on failure) for cause 3, one pause at force-stop for cause 4. Every new spec clause is asserted by a test that is RED now.",
   "classes": {
     "simpler": {
-      "evidence": "design.md Decisions 1: reusing the keepStorage fixture (tests/live/lib.js:20) is the simplest option; the plugin counter alternative is rejected on the observation in proposal.md Why (no write within 30 s after the step).",
+      "evidence": "Decision 2 rejects waiting for N s of storage silence, because a slow TMDB answer still writes after the restore. The counter is the cheapest deterministic signal for the queue inside the seasonCheck closure (plugins/kp-reactions-fix.js:1360-1384), with KP.__history_recs (:1528) as precedent. Decision 4 rejects end-of-script pauses in favour of one pause at force-stop.",
       "result": "ok"
     },
     "map": {
-      "evidence": ".openspec.yaml skip_specs: true, no spec deltas; tasks.md Scenario -> test map names the two existing scenarios the edited step proves (opened-movies.sh / opened-series.sh, step rows).",
+      "evidence": "The delta has 4 scenarios, each mapped in tasks.md to a test drafted in tests/js/kp-reactions-fix.test.js:3122-3153: 'Проверка ждёт ответа' to 'counted until answered', 'Проверки двух сборок' to 'counted across builds', 'Тайтл не найден' to 'title not found counted out', 'Проверка не удалась' to 'failed answer counted out'. The two existing scenarios whose live step changes map to the rows step of opened-movies.sh / opened-series.sh.",
       "result": "ok"
     },
     "red": {
-      "evidence": "tasks.md 1.1 `no RED`: only a live JS step changes and no pytest covers it; reproduction is the recorded observation run, verification is task 2.1.",
+      "evidence": "Task 1.1 runs check_red on the four tests, and all four fail while KP.__season_checks is undefined. They reject the plausible wrong implementations: a counter that never increments, a counter reset on each build, and a counter that misses the decrement on the not-found or error path.",
       "result": "ok"
     },
     "platform": {
-      "evidence": "Cause 1 (a direct localStorage write leaves the Lampa.Storage.get cache stale) is observed in proposal.md Why at 5.7 s. That Lampa.Storage.set(key, text, true) refreshes the cache is already on record in openspec/changes/archive/2026-12-11-live-tests-opened-memory/design.md:8-13. Cause 2 (loadMain -> seasonCheck -> recordSeason pushes a kp_opened_series record, plugins/kp-reactions-fix.js:1349,1388-1395) is observed at 1.0 s. The round-2 gap (movie steps' loadMain writing kp_opened_series) is now covered: KEYS holds all three keys for every row (design.md Decisions 1, proposal.md What Changes), and the step's own check reads MEMORY. The implementer must replace KEYS[0] at rows.js:69,74 with MEMORY, as decision 1 states.",
+      "evidence": "Each behaviour has its observation. Stale Lampa.Storage.get cache after a direct write: hooked run, 5.7 s. Season-check write after the restore: stack record at 2.1 s. Delayed WebView localStorage write lost on force-stop: probe, 2/2 lost with no pause and kept with 6 s; tools/README.md:101-102; 15 s verified in kp-history-recs. 20 s cdp.py limit: tools/cdp.py:47.",
       "result": "ok"
     },
     "replaced": {
-      "evidence": "No project-declared input is replaced and no guard is dropped. The step's own before/finally gives way to keepStorage over a superset of the same keys, snapshotted earlier and restored through Lampa.Storage.set.",
+      "evidence": "Replaced and dropped items, each listed in the Design. The step's own before/finally gives way to keepStorage over a superset of keys (Decision 1). restart_after_write in now-watching.sh and the sleep 15 in kp-history-recs.sh are dropped; their callers go through restart_lampa, which sleeps 15 s before am force-stop (Decision 4). Same pause, same position.",
       "result": "ok"
     },
     "catcher": {
-      "evidence": "design.md Risks names task 2.1 as the catcher for a late season-check write: snapshots of all three keys right after and 30 s after both scripts, on the device, on this branch, before the PR. It is reached in the case it is meant to catch.",
+      "evidence": "The step order in the proposal (What Changes bullet 1), design Decisions 1 and 3, and the rows.js header comment now agree. waitHome runs first, then the counter wait, then keepStorage, so the snapshot comes before the step's own loadMain. The second wait sits in a finally inside the keepStorage body, so the restore also waits after a failure, and an earlier failure is not masked. A timeout there still restores the keys and throws with the pending count. Risk 2 (a check started after the second wait) is caught by task 3.2's 30 s snapshot on the device before the PR.",
       "result": "ok"
     },
     "length": {
-      "evidence": "No rule or spec sentence is added or edited (skip_specs); only the step comment in rows.js changes, under task 2.1.",
+      "evidence": "The requirement has about 47 words in 3 sentences. The four tests assert each clause: 0 before any check, the count while a check is pending, that the count is shared across builds (2), and completion on season got, on title not found, and on error.",
       "result": "ok"
     },
     "bespoke": {
-      "evidence": "design.md Standard approach names the setup/teardown fixture keepStorage, already used by torrent-news/home.js and now-watching/new-first-check.js; convincing. The plan adds no script or check.",
+      "evidence": "Standard approach: fixture teardown (pytest) for the snapshot and restore, and waiting on a signal rather than a timer (Playwright) for the counter. The pause paragraph now gives the reason for the timer: the page exposes no signal that localStorage has reached disk. It sizes the pause from observations (6 s in the probe, 15 s verified) and cites restart_lampa and Decision 4. No new script is added; the change to the shared restart_lampa is justified in Decision 4: the loss happens at force-stop, which every live script and settled_step's second attempt calls.",
       "result": "ok"
     }
   },
