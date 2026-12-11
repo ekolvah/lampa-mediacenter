@@ -7,9 +7,8 @@
   // прокрутки: их карточка открывается тем же Activity.push, что зовёт «ОК». Обе памяти открытых и
   // kp_now_watching_seen (открытие снимает подъём карточки) шаг возвращает к прежнему значению
   // (keepStorage), чтобы проверка не прятала тайтл у пользователя. Снимок — до сборки Главной шагом:
-  // любая сборка может дописать в kp_opened_series сериал из KP-истории (проверка сезона).
-  // Проверки сезона отвечают после сборки, поэтому шаг ждёт их конца (KP.__season_checks) до снимка и
-  // до возврата памяти, в том числе после падения шага: иначе их запись переживёт возврат.
+  // любая сборка может дописать в kp_opened_series сериал из KP-истории (проверка сезона). Конца
+  // проверок сезона до снимка и до возврата памяти ждёт сама keepStorage.
   var SERIES = ROW >= 4;
   var MEMORY = SERIES ? 'kp_opened_series' : 'kp_opened_movies';
   var KEYS = ['kp_opened_movies', 'kp_opened_series', 'kp_now_watching_seen'];
@@ -23,13 +22,6 @@
   var stored = function (memory, id) {
     if (!Array.isArray(memory)) return false;
     return SERIES ? memory.some(function (r) { return r && Array.isArray(r.ids) && r.ids.indexOf(id) !== -1; }) : memory.indexOf(id) !== -1;
-  };
-  var KP = Lampa.Api.sources.KP;
-  // Дождаться конца проверок сезона (не дольше 10 с); не дождался — текст причины, иначе ''.
-  var seasonChecksDone = async function () {
-    if (typeof KP.__season_checks !== 'number') return 'нет KP.__season_checks: плагин без счётчика проверок сезона';
-    var done = await Live.waitFor(function () { return KP.__season_checks === 0; }, 10000);
-    return done ? '' : 'проверки сезона не закончились за 10 с: ' + KP.__season_checks;
   };
   var has = function (list, id) { return !!list && list.some(function (c) { return c.id === id; }); };
   var spec = [
@@ -54,20 +46,7 @@
   ][ROW];
 
   await waitHome();
-  var pending = await seasonChecksDone();
-  Live.check(!pending, pending);
-  return keepStorage(KEYS, async function () {
-    var failed = true;
-    try {
-      var result = await opened();
-      failed = false;
-      return result;
-    } finally {
-      pending = await seasonChecksDone();
-      // Причина падения шага важнее: её не перекрываем.
-      if (!failed) Live.check(!pending, pending);
-    }
-  });
+  return keepStorage(KEYS, opened);
 
   async function opened() {
     var line = lines().filter(function (l) { return spec.is(l.data) && l.data.results.length; })[0];

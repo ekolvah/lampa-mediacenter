@@ -6,7 +6,8 @@
   // torrent-quality-badge.js. В каждом ряду 1–20 карточек tmdb, в ряду фильмов ни одной из истории,
   // в ряду сезонов — сериалы. Скрытие открытых в торрент-рядах ловят opened-movies.sh и
   // opened-series.sh. Память открытых и kp_now_watching_seen (сборка пишет её) возвращаются
-  // (keepStorage).
+  // (keepStorage, она же ждёт конца проверок сезона, которые сборка ставит и которые пишут
+  // kp_opened_series после неё).
   var ROWS = [{ title: 'Новинки на торрентах', url: NEWS_URL }, { title: 'Новые сезоны на торрентах', url: SEASONS_URL }];
   await waitHome();
 
