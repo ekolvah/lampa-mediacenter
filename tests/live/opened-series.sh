@@ -6,8 +6,8 @@
 #
 # Требует: ADB к приставке (UGOOS, по умолчанию 192.168.10.5:5555), источник Главной KP, сервис
 # новинок на приставке, плагин с памятью открытых сериалов на приставке. Сам перезапускает Lampa на
-# экран (в фоне WebView замораживает таймеры) и ставит DevTools forward. Память kp_opened_series и
-# kp_now_watching_seen шаг возвращает к прежнему значению.
+# экран (в фоне WebView замораживает таймеры) и ставит DevTools forward. Память kp_opened_movies,
+# kp_opened_series и kp_now_watching_seen шаг возвращает к прежнему значению.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 

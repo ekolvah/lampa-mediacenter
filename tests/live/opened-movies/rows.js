@@ -4,12 +4,15 @@
   // в новой сборке Главной тайтла нет в этом ряду, в «Ещё» он есть. ROW задают opened-movies.sh
   // (ряды фильмов 0–3, память kp_opened_movies — плоский список id) и opened-series.sh (ряды сериалов
   // 4–5, kp_opened_series — id внутри ids записей). Рядов «Топ новинок» на экране Главной нет до
-  // прокрутки: их карточка открывается тем же Activity.push, что зовёт «ОК». Память и
-  // kp_now_watching_seen (открытие снимает подъём карточки) возвращаются к прежнему значению в
-  // finally, чтобы проверка не прятала тайтл у пользователя.
+  // прокрутки: их карточка открывается тем же Activity.push, что зовёт «ОК». Обе памяти открытых и
+  // kp_now_watching_seen (открытие снимает подъём карточки) шаг возвращает к прежнему значению
+  // (keepStorage), чтобы проверка не прятала тайтл у пользователя. Снимок — до сборки Главной шагом:
+  // любая сборка может дописать в kp_opened_series сериал из KP-истории (проверка сезона).
+  // Проверки сезона отвечают после сборки, поэтому шаг ждёт их конца (KP.__season_checks) до снимка и
+  // до возврата памяти, в том числе после падения шага: иначе их запись переживёт возврат.
   var SERIES = ROW >= 4;
   var MEMORY = SERIES ? 'kp_opened_series' : 'kp_opened_movies';
-  var KEYS = [MEMORY, 'kp_now_watching_seen'];
+  var KEYS = ['kp_opened_movies', 'kp_opened_series', 'kp_now_watching_seen'];
   var TOP = 'Топ новинок: фильмы';
   var TOP_SERIES = 'Топ новинок: сериалы';
   var inPages = async function (id, url) {
@@ -20,6 +23,13 @@
   var stored = function (memory, id) {
     if (!Array.isArray(memory)) return false;
     return SERIES ? memory.some(function (r) { return r && Array.isArray(r.ids) && r.ids.indexOf(id) !== -1; }) : memory.indexOf(id) !== -1;
+  };
+  var KP = Lampa.Api.sources.KP;
+  // Дождаться конца проверок сезона (не дольше 10 с); не дождался — текст причины, иначе ''.
+  var seasonChecksDone = async function () {
+    if (typeof KP.__season_checks !== 'number') return 'нет KP.__season_checks: плагин без счётчика проверок сезона';
+    var done = await Live.waitFor(function () { return KP.__season_checks === 0; }, 10000);
+    return done ? '' : 'проверки сезона не закончились за 10 с: ' + KP.__season_checks;
   };
   var has = function (list, id) { return !!list && list.some(function (c) { return c.id === id; }); };
   var spec = [
@@ -44,13 +54,27 @@
   ][ROW];
 
   await waitHome();
-  var line = lines().filter(function (l) { return spec.is(l.data) && l.data.results.length; })[0];
-  var row = line ? line.data : (await loadMain(spec.is)).filter(spec.is)[0];
-  Live.check(row && row.results.length, 'нет ряда «' + spec.title + '»');
-  var film = row.results[0];
+  var pending = await seasonChecksDone();
+  Live.check(!pending, pending);
+  return keepStorage(KEYS, async function () {
+    var failed = true;
+    try {
+      var result = await opened();
+      failed = false;
+      return result;
+    } finally {
+      pending = await seasonChecksDone();
+      // Причина падения шага важнее: её не перекрываем.
+      if (!failed) Live.check(!pending, pending);
+    }
+  });
 
-  var before = KEYS.map(function (key) { return window.localStorage.getItem(key); });
-  try {
+  async function opened() {
+    var line = lines().filter(function (l) { return spec.is(l.data) && l.data.results.length; })[0];
+    var row = line ? line.data : (await loadMain(spec.is)).filter(spec.is)[0];
+    Live.check(row && row.results.length, 'нет ряда «' + spec.title + '»');
+    var film = row.results[0];
+
     if (line) {
       var el = cardEl(line, film.id);
       Live.check(el, 'нет элемента карточки ' + film.id + ' в ряду');
@@ -66,22 +90,17 @@
     Live.check(full, 'открылось ' + a.component + ' id ' + a.id + ', а не карточка ' + film.id);
     var ids = [];
     var remembered = await Live.waitFor(function () {
-      ids = Lampa.Storage.get(KEYS[0], '[]');
+      ids = Lampa.Storage.get(MEMORY, '[]');
       return stored(ids, film.id);
     }, 10000);
     Lampa.Activity.backward();
     await Live.waitFor(function () { return Lampa.Activity.active().component !== 'full'; }, 5000);
-    Live.check(remembered, KEYS[0] + ' без ' + film.id + ': ' + JSON.stringify(ids).slice(-200));
+    Live.check(remembered, MEMORY + ' без ' + film.id + ': ' + JSON.stringify(ids).slice(-200));
 
     var again = (await loadMain(spec.is)).filter(spec.is)[0];
     Live.check(!has(again && again.results, film.id), 'тайтл ' + film.id + ' остался в ряду «' + spec.title + '»');
     Live.check(await spec.more(film.id, row.url), 'тайтла ' + film.id + ' нет в «Ещё» ряда «' + spec.title + '»');
     return 'ok: «' + spec.title + '»: ' + (film.title || film.name) + ' ' + film.id + ' запомнен, ушёл из ряда (' +
       (again ? again.results.length : 0) + ' карточек), в «Ещё» есть';
-  } finally {
-    KEYS.forEach(function (key, i) {
-      if (before[i] === null) window.localStorage.removeItem(key);
-      else window.localStorage.setItem(key, before[i]);
-    });
   }
 })()

@@ -3115,6 +3115,43 @@ test('hidden series season failed: warn, memory kept', () => {
   assert.ok(warnedWith(c, 'kp-reactions-fix:', 'Сериал 70', 'error'), JSON.stringify(c.warn));
 });
 
+// --- Счётчик проверок сезона (spec kp-main-opened-series) ---
+
+const seasonChecks = (c) => c.ctx.Lampa.Api.sources.KP.__season_checks;
+
+test('season checks: counted until answered', () => {
+  const c = newHome({ [TOP_SERIES]: [SEVENTH, OTHER_SHOW] }, { openedSeries: [SEVENTH_3], find: findTv, tv: seasonTv(4), defer: true });
+  assert.strictEqual(seasonChecks(c), 0);
+  assert.ok(!newNames(drain(c), TOP_SERIES).includes(SEVENTH.title));
+  assert.strictEqual(seasonChecks(c), 1);
+  runLate(c);
+  assert.strictEqual(seasonChecks(c), 0);
+});
+
+test('season checks: counted across builds', () => {
+  const c = newHome({ [TOP_SERIES]: [SEVENTH, OTHER_SHOW] }, { openedSeries: [SEVENTH_3], find: findTv, tv: seasonTv(4), defer: true });
+  drain(c);
+  const next = again(c);
+  // Отложенные ответы второй сборки — все, кроме проверки первой (она в очереди первой).
+  while (c.late.length > 1) c.late.splice(1, 1)[0]();
+  assert.ok(!newNames(drain(next), TOP_SERIES).includes(SEVENTH.title));
+  assert.strictEqual(seasonChecks(c), 2);
+  runLate(c);
+  assert.strictEqual(seasonChecks(c), 0);
+});
+
+test('season checks: title not found counted out', () => {
+  const c = newHome({ [TOP_SERIES]: [SEVENTH, OTHER_SHOW] }, { openedSeries: [SEVENTH_3], find: NOT_FOUND, search: NO_RESULTS });
+  assert.ok(!newNames(drain(c), TOP_SERIES).includes(SEVENTH.title));
+  assert.strictEqual(seasonChecks(c), 0);
+});
+
+test('season checks: failed answer counted out', () => {
+  const c = home({ openedSeries: [{ ids: [70], s: 3, n: 3 }], news: seasonsOnly(70, 71), tv: 'error' });
+  assert.deepStrictEqual(recIds(row(c, SEASONS_ROW)), [71]);
+  assert.strictEqual(seasonChecks(c), 0);
+});
+
 // --- Открытый сериал в остальных рядах Главной ---
 
 test('now watching hides opened series', () => {
