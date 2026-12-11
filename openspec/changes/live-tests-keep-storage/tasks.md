@@ -5,7 +5,7 @@
 
 ## 1. RED
 
-- [ ] 1.1 `tests/js/kp-reactions-fix.test.js`: четыре теста `season checks: …` по delta
+- [x] 1.1 `tests/js/kp-reactions-fix.test.js`: четыре теста `season checks: …` по delta
   `kp-main-opened-series` (карта ниже);
   `agent-process check_red tests/test_plugin_js.py::test_plugin_js`. Коммит RED.
 
