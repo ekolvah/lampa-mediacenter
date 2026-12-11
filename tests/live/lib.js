@@ -14,18 +14,38 @@ var Live = {
   }
 };
 
+// Дождаться конца проверок сезона плагина (KP.__season_checks, не дольше 10 с); не дождался — текст
+// причины, иначе ''.
+async function seasonChecksDone() {
+  var KP = Lampa.Api.sources.KP;
+  if (typeof KP.__season_checks !== 'number') return 'нет KP.__season_checks: плагин без счётчика проверок сезона';
+  var done = await Live.waitFor(function () { return KP.__season_checks === 0; }, 10000);
+  return done ? '' : 'проверки сезона не закончились за 10 с: ' + KP.__season_checks;
+}
+
 // Выполнить fn и в finally вернуть ключи localStorage keys к значениям до вызова: шаг не оставляет
 // следов в памяти пользователя. Возврат — через Lampa.Storage.set без события: он пишет тот же текст
-// и обновляет кэш Lampa.Storage.get, который прямая запись в localStorage не трогает.
+// и обновляет кэш Lampa.Storage.get, который прямая запись в localStorage не трогает. Проверки сезона
+// плагина пишут kp_opened_series после сборки Главной, поэтому снимок и возврат ждут их конца
+// (seasonChecksDone): до снимка — чтобы не откатить запись сборки на экране, до возврата — чтобы
+// запись сборки шага не пережила возврат. Не дождался до снимка — fn не зовётся; после fn — ключи
+// всё равно возвращаются, а падение шага важнее причины ожидания.
 async function keepStorage(keys, fn) {
+  var pending = await seasonChecksDone();
+  Live.check(!pending, pending);
   var before = keys.map(function (key) { return window.localStorage.getItem(key); });
+  var failed = true;
   try {
-    return await fn();
+    var result = await fn();
+    failed = false;
+    return result;
   } finally {
+    pending = await seasonChecksDone();
     keys.forEach(function (key, i) {
       Lampa.Storage.set(key, before[i] === null ? '' : before[i], true);
       if (before[i] === null) window.localStorage.removeItem(key);
     });
+    if (!failed) Live.check(!pending, pending);
   }
 }
 

@@ -699,7 +699,7 @@
     if (!KP || !cub || !tmdb || KP.__reactions_patched) return;
 
     // Число незавершённых проверок сезона скрытых сериалов всех сборок (spec kp-main-opened-series,
-    // «Счётчик проверок сезона») — только для живой проверки tests/live/opened-movies/rows.js.
+    // «Счётчик проверок сезона») — только для живых проверок: его конца ждёт keepStorage (tests/live/lib.js).
     KP.__season_checks = 0;
     var orgFull = KP.full;
 

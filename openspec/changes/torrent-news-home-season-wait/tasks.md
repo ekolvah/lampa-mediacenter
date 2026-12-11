@@ -14,7 +14,7 @@
 
 ## 2. `keepStorage`
 
-- [ ] 2.1 `seasonChecksDone` переезжает из `rows.js` в `tests/live/lib.js` как есть, с текстами
+- [x] 2.1 `seasonChecksDone` переезжает из `rows.js` в `tests/live/lib.js` как есть, с текстами
   причин. `keepStorage` ждёт его до снимка и в `finally` до возврата (design.md, решение 1). Из
   `tests/live/opened-movies/rows.js` удаляются свой помощник и его вызовы, в заголовках `rows.js` и
   `torrent-news/home.js` — комментарий. Комментарий `KP.__season_checks` в
