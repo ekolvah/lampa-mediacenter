@@ -26,7 +26,7 @@
 
 ## 3. Живая проверка
 
-- [ ] 3.1 Прогон на приставке (`adb connect 192.168.10.5:5555`):
+- [x] 3.1 Прогон на приставке (`adb connect 192.168.10.5:5555`):
   - снапшот по `docs/snapshots-convention.md`, плагин — по sha `main` (design.md, решение 2;
     `cdp.py`, ключ `plugins`);
   - снимки `kp_opened_movies`, `kp_opened_series`, `kp_now_watching_seen` до прогона;
