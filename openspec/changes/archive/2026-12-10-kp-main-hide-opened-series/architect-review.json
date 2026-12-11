@@ -1,0 +1,46 @@
+{
+  "verdict": "approve",
+  "round": 3,
+  "reviewer": "architect-reviewer",
+  "reasoning": "Обе находки раунда 2 закрыты: проверка сезона tmdb/cub идёт по id карточки через lastSeason(), а у TMDB-сериала, найденного для KP-истории, s явно null с объяснением и сценарием; новых находок нет.",
+  "classes": {
+    "simpler": {
+      "evidence": "Раунд 2 закрыт: решение 4 и задача 3.1 — у tmdb/cub (isCoreSource, plugins/kp-reactions-fix.js:326) lastSeason({ method: 'tv', id }) (:289) по id карточки, без resolveTitle(); lastEpisode() (:721) только у KP. Причина записана рядом с решением (searchByTitle по title/original_title, у записей сервиса новинок нет imdb_id), задача 1.1 требует tmdb-карточки с name/original_name без title и imdb_id — двойник не подогнать. Отвергнутые альтернативы решений 1–4 названы и отвергнуты сценариями (ожидание в сборке, хранение только s, строки id:сезон). Не блокирует: в proposal.md, «What Changes», пункт о проверке после сборки всё ещё говорит «(lastEpisode(), кэш ядра)» — стоит заменить ссылкой на решение 4; и lastEpisode() сейчас не отдаёт найденный TMDB id, а «Сезон скрытого сериала» требует его в ids записи KP-сериала («Сериал из истории без числа сезонов», ids [..., 90]) — RED-тест это вынудит, задача 3.1 может это назвать.",
+      "result": "ok"
+    },
+    "map": {
+      "evidence": "Все 59 сценариев дельт есть в «Scenario → test map»: kp-main-opened-series 28 (28 строк карты, среди них новые «Сериал из KP-истории по id» → «KP history series hidden by id» и «Сериал, найденный для KP-истории» → «series found for KP history hidden, season recorded»), now-watching-new-releases 8, kp-main-new-release-rows 8, kp-main-recommendations 8, kp-main-torrent-seasons-row 7.",
+      "result": "ok"
+    },
+    "red": {
+      "evidence": "tasks.md 1.1–1.2: тесты по карте в tests/js/kp-reactions-fix.test.js на существующих двойниках плюс опция series, удаляемые и переписываемые тесты kp_torrent_seasons_opened перечислены, форма tmdb-карточек задана; `agent-process check_red tests/test_plugin_js.py::test_plugin_js` и коммит RED до реализации.",
+      "result": "ok"
+    },
+    "platform": {
+      "evidence": "Без изменений с раунда 2: imdb_id у tmdb full — наблюдение 1 (tmdb.js:688-692); clearCard/card_fields без last_episode_to_air — наблюдение 2; число записей истории с number_of_seasons по источникам — наблюдение 2а (cdp.py на приставке); отсутствие imdb_id у карточек сервиса новинок — tools/torrent_news.py, как в решении 4. kpWatched только из ключей recKey (:1349, :1388-1406) — прочитано в коде, решение 3 на это опирается; hiddenSet() строится после ожидания прохода (:1193), так что kpWatched к сборке заполнен.",
+      "result": "ok"
+    },
+    "replaced": {
+      "evidence": "Без изменений с раунда 2: rememberSeasons()/readSeasonsOpened()/seasonKey() уходят (задачи 2.2–2.3, решение 6, «Старый ключ удалён»); фильтр торрент-сезонов переносится после tmdbCards() (решение 5, задача 3.3); шаг opened torrent-news.sh заменён рядом в opened-series.sh (задача 4.1). Условие добора «только FILM» (:1154) снимается в задаче 3.3.",
+      "result": "ok"
+    },
+    "catcher": {
+      "evidence": "Сбой сезона скрытого — console.warn с названием и причиной («Тайтл скрытого не найден», «Сезон скрытого не получен»; у tmdb-пути lastSeason() сам пишет warn с id, :305, :318); испорченная/не записанная память — readIds()/writeIds() (:374-391); живые проверки opened-series.sh, torrent-news.sh, now-watching.sh, main-recs.sh — задача 6.2 до `gh pr ready`, вывод комментарием в PR.",
+      "result": "ok"
+    },
+    "length": {
+      "evidence": "Раунд 2 закрыт. «Скрытый сериал», второй абзац (~86 слов): каждая ветка утверждена сценарием — история tmdb по id и imdb_id («Просмотрен — скрыт»), KP-история по id («Сериал из KP-истории по id», ~25 слов), найденный для KP-истории с s = null («Сериал, найденный для KP-истории», ~35 слов, проверяет и запись { ids: [60], s: 2, n: 2 }), number_of_seasons как s («Сериал из истории получает запись»), без него («… без числа сезонов»). Решение 3 объясняет s = null у kpWatched и где такая карточка встречается (только торрент-ряд; recsGet убирает kpWatched раньше, :1291-1295). Слово «наибольший» (несколько записей истории) отдельным сценарием не проверено — одна строка max в цикле, не блокирует.",
+      "result": "ok"
+    },
+    "bespoke": {
+      "evidence": "«Standard approach» proposal.md: память в Lampa.Storage вне Storage.sync (ссылка на storage.js), сезон по last_episode_to_air (документация TMDB), сопоставление по imdb_id через external_ids; «none found» — что и где искали, почему фильтр живёт в сборке плагина. Новых скриптов и проверок нет: opened-series.sh — обёртка над существующим rows.js с параметрами (design.md, «Новых скриптов и проверок нет»).",
+      "result": "ok"
+    }
+  },
+  "scenario_coverage": [
+    {"capability": "kp-main-opened-series", "scenario": "Открытый сериал уходит из рядов", "reason": "Только на приставке: `bash tests/live/opened-series.sh` (ряды «Топ новинок: сериалы» и «Новые сезоны на торрентах») в задаче 6.2, с разрешения пользователя."},
+    {"capability": "now-watching-new-releases", "scenario": "Ряды на приставке", "reason": "Только на приставке: `bash tests/live/now-watching.sh` в задаче 6.2."},
+    {"capability": "kp-main-recommendations", "scenario": "Ряды на приставке", "reason": "Только на приставке: `bash tests/live/main-recs.sh` в задаче 6.2."},
+    {"capability": "kp-main-torrent-seasons-row", "scenario": "Ряд на приставке", "reason": "Только на приставке: `bash tests/live/torrent-news.sh`, шаги home и more, в задаче 6.2."}
+  ]
+}

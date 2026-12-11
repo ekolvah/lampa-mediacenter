@@ -33,14 +33,17 @@
   // tools/torrent_news.py на приставке по локальному JacRed (spec kp-main-torrent-news-row): в ряду 20
   // первых, в «Ещё» — весь список по 20. Сервис не ответил — Noty и console.error; список устарел —
   // « · устарел» и console.warn.
-  // Открытые и просмотренные фильмы (сериалы — нет) не показываются ни в одном ряду Главной KP, «Ещё»
-  // — всё (spec kp-main-opened-movies): открытый фильм — в памяти kp_opened_movies (id KP и tmdb/cub,
-  // imdb_id; только на этом устройстве), просмотренный — в истории; сопоставление по id и imdb_id. Ряд
-  // новинок фильмов заменяет скрытые карточками следующей страницы.
+  // Открытые и просмотренные фильмы не показываются ни в одном ряду Главной KP, «Ещё» — всё (spec
+  // kp-main-opened-movies): открытый фильм — в памяти kp_opened_movies (id KP и tmdb/cub, imdb_id;
+  // только на этом устройстве), просмотренный — в истории; сопоставление по id и imdb_id. Ряд новинок
+  // заменяет скрытые карточками следующей страницы.
+  // Открытые и просмотренные сериалы тоже скрыты, пока не выйдет сезон новее (spec
+  // kp-main-opened-series): память kp_opened_series — записи { ids, s, n } с id сериала из всех
+  // источников, сезоном при открытии и последним известным сезоном, только на этом устройстве;
+  // просмотренный без записи — по number_of_seasons истории. Сезон скрытого сериала спрашивается у TMDB
+  // после сборки, вернувшийся сериал виден со следующей.
   // «Новые сезоны на торрентах» — сразу за новинками: сезоны сериалов из поля seasons того же ответа
-  // сервиса, дата выхода сезона по TMDB (spec kp-main-torrent-seasons-row). История сериалы не прячет;
-  // открытый из ряда сезон — пара «id TMDB:сезон» в памяти kp_torrent_seasons_opened, только пары
-  // последнего ответа: следующий сезон того же сериала снова в ряду.
+  // сервиса, дата выхода сезона по TMDB (spec kp-main-torrent-seasons-row).
   //
   // DMCA. Ядро кладёт список CUB tmdb.<cub_domain>/blocked в lampa_settings.dcma, и по нему
   // карточки tmdb/cub таких тайтлов не открываются, а поиск их убирает. Плагин делает поле всегда
@@ -104,21 +107,15 @@
   var SEASONS_TITLE = 'Новые сезоны на торрентах';
   var SEASONS_URL = 'torrent_seasons';
   // Торрент-ряды Главной KP в порядке показа (design.md torrent-seasons-row, решение 6): поле ответа
-  // сервиса, заголовок, url «Ещё», карточка записи, hidden(isHidden) — скрытые записи на одну сборку;
-  // history — ряд зависит от KP-истории.
+  // сервиса, заголовок, url «Ещё», карточка записи; history — ряд зависит от KP-истории.
   var TORRENT_ROWS = [
     {
       field: 'results', title: NEWS_TITLE, url: NEWS_URL, history: true,
-      card: function (card) { return card; },
-      hidden: function (isHidden) { return isHidden; }
+      card: function (card) { return card; }
     },
     {
       field: 'seasons', title: SEASONS_TITLE, url: SEASONS_URL, history: false,
-      card: function (entry) { return entry.card; },
-      hidden: function () {
-        var opened = readSeasonsOpened();
-        return function (entry) { return opened.indexOf(seasonKey(entry)) >= 0; };
-      }
+      card: function (entry) { return entry.card; }
     }
   ];
   // Штатные ряды kp_source по url, который кладёт его getList.
@@ -160,10 +157,15 @@
   var OPENED_LIMIT = 600;
   // Прежняя память открытых новинок: переносится в OPENED_KEY при запуске и удаляется (решение 6).
   var NEWS_OPENED_KEY = 'kp_torrent_news_opened';
-  // Память открытых сезонов (design.md torrent-seasons-row, решение 7): пары «id TMDB сериала:сезон».
+  // Память открытых сериалов (spec kp-main-opened-series): записи { ids, s, n } — id сериала (KP_<n>,
+  // tt…, число TMDB), сезон при последнем открытии s и последний известный сезон n, null — неизвестен;
+  // последние SERIES_LIMIT записей (design.md kp-main-hide-opened-series, решение 1).
+  var SERIES_KEY = 'kp_opened_series';
+  var SERIES_LIMIT = 300;
+  // Прежняя память открытых сезонов торрент-ряда: удаляется при запуске (решение 6).
   var SEASONS_OPENED_KEY = 'kp_torrent_seasons_opened';
-  // Последний ответ сервиса новинок в этом запуске, { stale, results, seasons }: из него ряды, «Ещё» и
-  // память открытых сезонов. null — ответа ещё не было. Пишет fetchNews().
+  // Последний ответ сервиса новинок в этом запуске, { stale, results, seasons }: из него ряды и «Ещё».
+  // null — ответа ещё не было. Пишет fetchNews().
   var newsAnswer = null;
   var DAY_MS = 24 * 60 * 60 * 1000;
   // Сколько дней карточка стоит в начале ряда и через сколько дней отсутствия её забывают.
@@ -395,25 +397,40 @@
   // Открыт фильм: его новые id встают в конец памяти, пустые и уже записанные пропускаются.
   function rememberOpened(ids) {
     var stored = readOpened();
-    var fresh = ids.filter(function (id, i) { return id && stored.indexOf(id) < 0 && ids.indexOf(id) === i; });
+    var fresh = cleanIds(ids).filter(function (id) { return stored.indexOf(id) < 0; });
     if (fresh.length) writeOpened(stored.concat(fresh));
   }
 
-  function seasonKey(entry) { return entry.card.id + ':' + entry.season; }
-  function readSeasonsOpened() { return readIds(SEASONS_OPENED_KEY, 'starting over'); }
+  function readSeries() { return readIds(SERIES_KEY, 'starting over'); }
+  // Непустые id без повторов.
+  function cleanIds(ids) {
+    return ids.filter(function (id, i) { return id && ids.indexOf(id) === i; });
+  }
+  // Номер записи памяти сериалов с одним из ids или -1.
+  function seriesIndex(list, ids) {
+    for (var i = 0; i < list.length; i++) {
+      var record = list[i];
+      if (isObject(record) && Array.isArray(record.ids) && record.ids.some(function (id) { return ids.indexOf(id) >= 0; })) return i;
+    }
+    return -1;
+  }
+  // Правка памяти сериалов, прочитанной заново: fn(list) меняет её и возвращает true, если изменила.
+  function editSeries(fn) {
+    var list = readSeries();
+    if (fn(list)) writeIds(SERIES_KEY, list.slice(-SERIES_LIMIT));
+  }
 
-  // Открыт сериал id: пары его сезонов из последнего ответа сервиса встают в память, а память держит
-  // только пары этого ответа. Ответа ещё не было — память не трогается; пишется только при изменении.
-  function rememberSeasons(id) {
-    if (!newsAnswer || !Array.isArray(newsAnswer.seasons)) return;
-    var current = newsAnswer.seasons.map(seasonKey);
-    var stored = readSeasonsOpened();
-    var kept = stored.filter(function (key) { return current.indexOf(key) >= 0; });
-    newsAnswer.seasons.forEach(function (entry, i) {
-      if (String(entry.card.id) === String(id) && kept.indexOf(current[i]) < 0) kept.push(current[i]);
+  // Открыт сериал: его запись встаёт в конец памяти с s = n = season, без сезона — s = n = прежний n
+  // записи. Запись ищется по общему id, ids сливаются (решение 1).
+  function rememberSeries(ids, season) {
+    ids = cleanIds(ids);
+    editSeries(function (list) {
+      var i = seriesIndex(list, ids);
+      var old = i < 0 ? { ids: [] } : list.splice(i, 1)[0];
+      var s = season || old.n || null;
+      list.push({ ids: cleanIds(old.ids.concat(ids)), s: s, n: s });
+      return true;
     });
-    if (kept.length === stored.length && kept.every(function (key, i) { return key === stored[i]; })) return;
-    writeIds(SEASONS_OPENED_KEY, kept);
   }
 
   // Перенос прежней памяти открытых новинок: её id встают в начало памяти, ключ удаляется. Не
@@ -427,8 +444,9 @@
 
   // ---- Карточка: реакции, трейлеры, кнопки ----
 
-  // Реакции и трейлеры одного тайтла параллельно; oncomplite — когда готовы оба.
-  function enrich(result, title, oncomplite) {
+  // Реакции и трейлеры одного тайтла параллельно; oncomplite — когда готовы оба. onSeason(number) —
+  // последний вышедший сезон сериала из запроса трейлера, null — неизвестен.
+  function enrich(result, title, oncomplite, onSeason) {
     var pending = 2;
     function done() { if (--pending === 0) oncomplite(result); }
 
@@ -439,6 +457,7 @@
 
     if (typeof tmdb.videos !== 'function') {
       console.warn('kp-reactions-fix: tmdb.videos is not a function, no trailers', title.method, title.id);
+      onSeason(null);
       return done();
     }
 
@@ -450,8 +469,9 @@
       if (--waiting === 0) trailers(result, title, videos, season, done);
     }
 
-    trailerSeason(title, function (last) {
+    trailerSeason(title, function (last, number) {
       season = last;
+      onSeason(number);
       ready();
     });
     // Сбой запроса движок отдаёт как пустой список — не отличить от «видео нет».
@@ -462,9 +482,10 @@
   }
 
   // Сезон для трейлера: последний вышедший сезон сериала, если он второй или дальше; иначе null.
+  // Вторым аргументом — номер последнего вышедшего сезона, null — неизвестен (решение 2).
   function trailerSeason(title, cb) {
-    if (title.method !== 'tv') return cb(null);
-    lastSeason(title, function (last) { cb(last && last.number >= 2 ? last : null); });
+    if (title.method !== 'tv') return cb(null, null);
+    lastSeason(title, function (last) { cb(last && last.number >= 2 ? last : null, last ? last.number : null); });
   }
 
   // Список «Трейлеры»: видео TMDB, первым — русский трейлер сервиса; у сериала с последним
@@ -646,18 +667,20 @@
         var title = { method: params.method, id: params.id };
         var result;
         var season;
+        var number;
         var waiting = 2;
         function ready() {
           if (--waiting) return;
           if (!result || !result.movie) return oncomplite(result);
           if (title.method === 'movie') rememberOpened([title.id, result.movie.imdb_id]);
-          else if (title.method === 'tv') rememberSeasons(title.id);
+          else if (title.method === 'tv') rememberSeries([title.id, result.movie.imdb_id], number);
           trailers(result, title, result.videos, season, function () { oncomplite(result); });
         }
 
         markOpened(titleKey(title));
-        trailerSeason(title, function (last) {
+        trailerSeason(title, function (last, raw) {
           season = last;
+          number = raw;
           ready();
         });
         return orgFull.call(source, params, function (answer) {
@@ -683,11 +706,15 @@
         if (!movie) return oncomplite(result);
 
         resolveTitle(movie, function (title) {
-          if (!isTvCard(movie)) {
-            rememberOpened([params && (params.card ? params.card.id : params.id), movie.imdb_id, title && title.method === 'movie' && title.id]);
+          var id = params && (params.card ? params.card.id : params.id);
+          var tv = isTvCard(movie);
+          if (!tv) rememberOpened([id, movie.imdb_id, title && title.method === 'movie' && title.id]);
+          function onSeason(number) {
+            if (tv) rememberSeries([id, movie.imdb_id, title && title.method === 'tv' && title.id], number);
           }
-          if (title) enrich(result, title, oncomplite);
-          else trailers(result, null, result.videos, null, function () { oncomplite(result); });
+          if (title) return enrich(result, title, oncomplite, onSeason);
+          onSeason(null);
+          trailers(result, null, result.videos, null, function () { oncomplite(result); });
         });
       }, onerror);
       if (params && params.card) markOpened(params.card.id);
@@ -717,12 +744,12 @@
     }
 
     // Последний вышедший сезон сериала по TMDB: { number, date }. cb(null, причина) — сведений нет;
-    // причина годится и для пустой date.
+    // причина годится и для пустой date. Третьим аргументом — id найденного TMDB-сериала.
     function lastEpisode(card, cb) {
       resolveTitle(card, function (title) {
         if (!title || title.method !== 'tv') return cb(null, 'no tmdb tv title');
         lastSeason(title, function (last) {
-          cb(last, 'no last episode date, tv/' + title.id);
+          cb(last, 'no last episode date, tv/' + title.id, title.id);
         });
       });
     }
@@ -922,15 +949,17 @@
         });
         return slot;
       });
+      // Скрытые отсекаются до orderByNovelty(): память ряда не обновляет их сезон, и сериал, вернувшийся
+      // с новым сезоном, встаёт первым (design.md kp-main-hide-opened-series, решение 4).
       function ordered(spec, original, batch, isHidden) {
-        var next = orderByNovelty(batch, seen[spec.url], now);
+        var results = batch.results.filter(function (card) { return !isHidden(card); });
+        var next = orderByNovelty(Object.assign({}, batch, { results: results }), seen[spec.url], now);
         if (next.memory && JSON.stringify(next.memory) !== JSON.stringify(seen[spec.url])) {
           seen[spec.url] = next.memory;
           changed = true;
         }
         next.fresh.forEach(function (card) { fresh.push({ url: spec.url, card: card }); });
-        var results = next.results.filter(function (card) { return !isHidden(card); });
-        return filteredRow(spec, original, { results: results, gaps: batch.gaps });
+        return filteredRow(spec, original, { results: next.results, gaps: batch.gaps });
       }
       return {
         build: function (isHidden) {
@@ -1044,8 +1073,7 @@
       TORRENT_ROWS.forEach(function (spec) {
         if (torrentMissing(spec, news, true)) return;
         var list = news[spec.field];
-        var hidden = spec.hidden(isHidden);
-        var results = list.filter(function (entry) { return !hidden(entry); }).slice(0, REC_PAGE);
+        var results = tmdbCards(spec, list).filter(function (card) { return !isHidden(card); }).slice(0, REC_PAGE);
         var log = 'kp-reactions-fix: torrent news ' + spec.field;
         if (!results.length) return console.warn(log + ' ' + (list.length ? 'all opened' : 'empty'));
         var title = spec.title;
@@ -1057,7 +1085,7 @@
           console.warn(log + ': KP history not resolved before main');
           title += INCOMPLETE;
         }
-        out.push({ results: tmdbCards(spec, results), title: title, url: spec.url, page: 1, total_pages: Math.ceil(list.length / REC_PAGE) });
+        out.push({ results: results, title: title, url: spec.url, page: 1, total_pages: Math.ceil(list.length / REC_PAGE) });
       });
       return out;
     }
@@ -1150,8 +1178,8 @@
             return;
           }
           answers[i] = json;
-          // Скрытые фильмы ряда заменяются карточками следующей страницы (решение 4).
-          if (spec.type !== 'FILM' || !(page < total) || !((json && json.results) || []).some(isHidden)) return;
+          // Скрытые тайтлы ряда заменяются карточками следующей страницы (решение 4).
+          if (!(page < total) || !((json && json.results) || []).some(isHidden)) return;
           extra[i] = 'timeout';
           fetchPage(spec.url, page + 1, wait.pending, function (next) {
             extra[i] = (next && next.results) || [];
@@ -1268,24 +1296,115 @@
         return !!(seen[key] || kpWatched[key]);
       };
     }
-    // Скрытый фильм рядов Главной (spec kp-main-opened-movies, решение 3): просмотренный, открытый или
-    // в истории — по id или imdb_id; сериал не скрывается. Набор — на одну сборку Главной. Сериалы
-    // истории пропущены, поэтому id фильмов tmdb/cub лежат в ids без типа — как watchedSet по ключу movie.
+    // Скрытый тайтл рядов Главной. Фильм (spec kp-main-opened-movies, решение 3) — просмотренный,
+    // открытый или в истории, по id или imdb_id. Сериал (spec kp-main-opened-series, решение 3) — по
+    // записи памяти сериалов, без неё — из истории. Набор — на одну сборку Главной. id фильмов и
+    // сериалов истории — в разных картах: id tmdb/cub без типа, как watchedSet по ключу.
     function hiddenSet() {
       var ids = {};
+      // Сериалы истории: id записи и её imdb_id → наибольший number_of_seasons (0 — неизвестно).
+      var shows = {};
+      function addShow(key, seasons) {
+        if (key) shows[key] = Math.max(shows[key] || 0, seasons || 0);
+      }
       readOpened().forEach(function (id) { ids[id] = true; });
+      // Сериал истории — и по числу сезонов или дате выхода, как у recKey() записей KP-истории.
       Lampa.Favorite.get({ type: 'history' }).forEach(function (h) {
-        if (isTvAny(h)) return;
+        if (isTv(h) || isTvAny(h)) {
+          addShow(h.id, h.number_of_seasons);
+          return addShow(h.imdb_id, h.number_of_seasons);
+        }
         if (h.imdb_id) ids[h.imdb_id] = true;
         ids[h.id] = true;
       });
+      // Индекс памяти сериалов начала сборки: id → номер записи (первой с этим id). Проверка сезона
+      // правит память во время сборки, а скрытое решается по памяти её начала.
+      var series = readSeries().slice();
+      var seriesAt = {};
+      series.forEach(function (record, i) {
+        if (!isObject(record) || !Array.isArray(record.ids)) return;
+        record.ids.forEach(function (id) { if (id && !(id in seriesAt)) seriesAt[id] = i; });
+      });
+      var check = seasonCheck();
+      // Сериал скрыт по записи памяти, без неё — из истории; у карточки tmdb/cub — только по id.
+      // Скрытый встаёт в проверку сезона; s — сезон «отсечки» записи из истории.
+      function showHidden(card) {
+        var core = isCoreSource(card);
+        var keys = cleanIds(core ? [card.id] : [card.id, card.imdb_id]);
+        var i = -1;
+        keys.forEach(function (key) { if (key in seriesAt && (i < 0 || seriesAt[key] < i)) i = seriesAt[key]; });
+        var hidden;
+        var s = null;
+        if (i >= 0) {
+          var record = series[i];
+          hidden = record.s == null || record.n == null || record.n <= record.s;
+        } else {
+          hidden = core && !!kpWatched[recKey(card.id, true)];
+          keys.forEach(function (key) {
+            if (!(key in shows)) return;
+            hidden = true;
+            s = Math.max(s || 0, shows[key]) || null;
+          });
+        }
+        if (hidden) check(card, keys, s);
+        return hidden;
+      }
       return function isHidden(card) {
-        if (isTvAny(card)) return false;
+        if (isTvAny(card)) return showHidden(card);
         return !!(ids[card.id] || kpWatched[recKey(card.id, false)] || (card.imdb_id && ids[card.imdb_id]));
       };
     }
+    // Проверка сезона скрытых сериалов одной сборки (решение 4): возвращает check(card, keys, s), который
+    // ставит сериал в очередь один раз; очередь по одному спрашивает последний вышедший сезон и пишет его
+    // в память, прочитанную заново. Ряд не ждёт: вернувшийся сериал виден со следующей сборки.
+    function seasonCheck() {
+      var queued = {};
+      var queue = [];
+      var running = false;
+      function next() {
+        if (running || !queue.length) return;
+        running = true;
+        var item = queue.shift();
+        function got(last, reason, tvId) {
+          if (last) recordSeason(item, last.number, tvId);
+          else console.warn('kp-reactions-fix: season of hidden series not checked', cardName(item.card), reason);
+          running = false;
+          next();
+        }
+        if (isCoreSource(item.card)) {
+          lastSeason({ method: 'tv', id: item.card.id }, function (last, error) { got(last, error || 'no last episode', item.card.id); });
+        } else lastEpisode(item.card, got);
+      }
+      return function check(card, keys, s) {
+        var key = keys.join('|');
+        if (queued[key]) return;
+        queued[key] = true;
+        queue.push({ card: card, keys: keys, s: s });
+        next();
+      };
+    }
+    // Сезон number скрытого сериала — в память: n — наибольший, s — он же, если был null; у сериала из
+    // истории без записи — новая запись в конце (spec kp-main-opened-series, «Сезон скрытого сериала»).
+    function recordSeason(item, number, tvId) {
+      editSeries(function (list) {
+        var ids = cleanIds(item.keys.concat(tvId));
+        var i = seriesIndex(list, ids);
+        if (i < 0) {
+          list.push({ ids: ids, s: item.s || number, n: number });
+          return true;
+        }
+        var record = list[i];
+        var n = Math.max(record.n || 0, number);
+        var s = record.s == null ? number : record.s;
+        if (n === record.n && s === record.s) return false;
+        list[i] = Object.assign({}, record, { s: s, n: n });
+        return true;
+      });
+    }
+    // Сериал ли карточка или запись истории: у tmdb/cub — и по original_name, который у записей сервиса
+    // новинок единственный признак сериала.
     function isTvAny(card) {
-      return isCoreSource(card) ? isTv(card) : isTvCard(card);
+      return isCoreSource(card) ? isTv(card) || !!card.original_name : isTvCard(card);
     }
     // Замена Recomends.get ядра над списком типа (решение 2).
     function recsGet(type) {
@@ -1721,6 +1840,7 @@
     cub = Lampa.Api.sources.cub;
     tmdb = Lampa.Api.sources.tmdb;
     migrateNewsOpened();
+    window.localStorage.removeItem(SEASONS_OPENED_KEY);
     Lampa.Listener.follow('full', onFull);
     patchSourceCards();
     patchSeasonBadge();

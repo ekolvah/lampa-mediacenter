@@ -63,7 +63,9 @@ const plain = (x) => JSON.parse(JSON.stringify(x));
 // { status, statusText } — ошибка. По умолчанию база свежая (час назад).
 // Новинки на торрентах (design.md torrent-news-row, решение 7): запросы к http://127.0.0.1:9119/ — в
 // calls.news, ответ — news: объект ответа (каждому запросу своя копия), { status, statusText } — ошибка,
-// 'never' — ответа нет. По умолчанию оба списка пусты. seasonsOpened — значение kp_torrent_seasons_opened.
+// 'never' — ответа нет. По умолчанию оба списка пусты. seasonsOpened — значение прежнего ключа
+// kp_torrent_seasons_opened (удаляется при запуске); openedSeries — значение kp_opened_series (design.md
+// kp-main-hide-opened-series, решение 1), по умолчанию ключа нет.
 // Память открытых фильмов (design.md kp-main-hide-opened-movies): opened — значение kp_opened_movies,
 // newsOpened — старого ключа kp_torrent_news_opened (перенос при запуске), по умолчанию ключей нет;
 // localStorage.removeItem удаляет ключ из того же хранилища. fullError — full KP и источников ядра
@@ -146,6 +148,7 @@ function load(over) {
   if (opts.newsOpened !== undefined) store.kp_torrent_news_opened = plain(opts.newsOpened);
   if (opts.opened !== undefined) store.kp_opened_movies = plain(opts.opened);
   if (opts.seasonsOpened !== undefined) store.kp_torrent_seasons_opened = plain(opts.seasonsOpened);
+  if (opts.openedSeries !== undefined) store.kp_opened_series = plain(opts.openedSeries);
   if (opts.recsMovie !== undefined) store.kp_recs_movie = plain(opts.recsMovie);
   if (opts.recsTv !== undefined) store.kp_recs_tv = plain(opts.recsTv);
   const changes = [];
@@ -416,7 +419,7 @@ const PLURIBUS = show('Одна из многих', '2025');
 const THRONES = show('Игра престолов', '2011', 'tt0944947');
 const STRANGER = show('Очень странные дела', '2016', 'tt4574334');
 const NEVSKY = show('Невский', '2015');
-const TV_ID = { tt0944947: 1399, tt4574334: 66732, tt9: 9, tt8: 8 };
+const TV_ID = { tt0944947: 1399, tt4574334: 66732, tt9: 9, tt8: 8, tt7: 70 };
 const imdbOf = (url) => /find\/(tt\d+)/.exec(url)[1];
 const findTv = (url) => ({ movie_results: [], tv_results: [{ id: TV_ID[imdbOf(url)] }] });
 const aired = (date, n = 2) => ({ last_episode_to_air: { season_number: n, air_date: date } });
@@ -2575,12 +2578,13 @@ test('torrent seasons row without news row', () => {
 
 test('torrent seasons keeps watched series', () => {
   const news = { stale: null, results: [], seasons: [{ season: 6, card: seasonShow(70) }] };
-  const c = home({ history: [{ id: 70, source: 'tmdb', name: 'Сериал 70', number_of_seasons: 6 }], news });
+  const history = [{ id: 70, source: 'tmdb', name: 'Сериал 70', number_of_seasons: 5 }];
+  const c = home({ history, news, openedSeries: [{ ids: [70], s: 5, n: 6 }] });
   assert.deepStrictEqual(recIds(row(c, SEASONS_ROW)), [70]);
 });
 
 test('torrent seasons more last page', () => {
-  const c = home({ news: withSeasons(0, 45), seasonsOpened: range(101, 5).map((id) => id + ':2') });
+  const c = home({ news: withSeasons(0, 45), openedSeries: range(101, 5).map((id) => ({ ids: [id], s: 2, n: 2 })) });
   assert.deepStrictEqual(recIds(row(c, SEASONS_ROW)), range(106, 20));
   const r = fullList(c, SEASONS_LIST, 3);
   assert.deepStrictEqual(r.asked, []);
@@ -2625,59 +2629,29 @@ test('torrent seasons stale title', () => {
   assert.strictEqual(row(c, SEASONS_ROW).title, SEASONS_ROW + ' · устарел');
 });
 
-// --- Память открытых сезонов (spec kp-main-torrent-seasons-row) ---
-
-const seasonsOpenedOf = (c) => plain(c.store[SEASONS_OPENED]);
+// --- Открытый сериал в ряду торрент-сезонов (spec kp-main-torrent-seasons-row) ---
 
 test('torrent seasons opened leaves row', () => {
   const c = home({ news: withSeasons(0, 25) });
-  openSource(c, 'tmdb', { id: 103, method: 'tv' });
-  assert.deepStrictEqual(seasonsOpenedOf(c), ['103:2']);
+  openSource(c, 'tmdb', { id: 103, method: 'tv', imdb_id: '' });
   // 20 карточек: 101, 102, 104…121.
   assert.deepStrictEqual(recIds(seasonsRowAgain(c)), [101, 102].concat(range(104, 18)));
   assert.deepStrictEqual(recIds(fullList(c, SEASONS_LIST, 1).got[0]), range(101, 20));
 });
 
-test('torrent seasons opened by cub remembered, rest of key dropped', () => {
-  const news = { stale: null, results: [], seasons: [{ season: 1, card: seasonShow(5) }, { season: 2, card: seasonShow(5) }, { season: 3, card: seasonShow(6) }] };
-  const c = home({ news, seasonsOpened: ['6:3', '9:1'] });
-  openSource(c, 'cub', { id: 5, method: 'tv' });
-  assert.deepStrictEqual(seasonsOpenedOf(c), ['6:3', '5:1', '5:2']);
-  assert.strictEqual(row(c, SEASONS_ROW, c.main()[0]), undefined);
-});
-
 test('torrent seasons next season back', () => {
   const news = { stale: null, results: [], seasons: [{ season: 7, card: seasonShow(70) }] };
-  const c = home({ news, seasonsOpened: ['70:6'] });
-  assert.deepStrictEqual(recIds(row(c, SEASONS_ROW)), [70]);
+  const c = home({ news, openedSeries: [{ ids: [70], s: 6, n: 6 }], tv: aired('2026-11-10', 7) });
+  assert.strictEqual(row(c, SEASONS_ROW), undefined);
+  assert.deepStrictEqual(recIds(seasonsRowAgain(c)), [70]);
 });
 
-test('torrent seasons opened movie not remembered', () => {
-  const news = { stale: null, results: [], seasons: [{ season: 2, card: seasonShow(3) }] };
-  const c = home({ news });
-  openSource(c, 'tmdb', { id: 3, method: 'movie' });
-  assert.strictEqual(setsOf(c, SEASONS_OPENED), 0);
-  assert.deepStrictEqual(recIds(seasonsRowAgain(c)), [3]);
-});
-
-test('torrent seasons opened again: no write', () => {
-  const news = { stale: null, results: [], seasons: [{ season: 2, card: seasonShow(3) }, { season: 2, card: seasonShow(4) }] };
-  const c = home({ news, seasonsOpened: ['3:2'] });
-  openSource(c, 'tmdb', { id: 3, method: 'tv' });
-  openSource(c, 'tmdb', { id: 99, method: 'tv' });
-  assert.strictEqual(setsOf(c, SEASONS_OPENED), 0);
-});
-
-test('torrent seasons opened before answer: no write', () => {
-  const c = load({ open: false, news: 'never' });
-  openSource(c, 'tmdb', { id: 3, method: 'tv' });
-  assert.strictEqual(setsOf(c, SEASONS_OPENED), 0);
-});
-
-test('torrent seasons memory corrupt: warn', () => {
-  const c = home({ news: withSeasons(0, 3), seasonsOpened: {} });
-  assert.deepStrictEqual(recIds(row(c, SEASONS_ROW)), range(101, 3));
-  assert.ok(warnedWith(c, 'kp-reactions-fix:', SEASONS_OPENED), JSON.stringify(c.warn));
+test('torrent seasons watched series back after season check', () => {
+  const news = { stale: null, results: [], seasons: [{ season: 6, card: seasonShow(70) }] };
+  const history = [{ id: 70, source: 'tmdb', name: 'Сериал 70', number_of_seasons: 5 }];
+  const c = home({ news, history, tv: aired('2026-11-10', 6) });
+  assert.strictEqual(row(c, SEASONS_ROW), undefined);
+  assert.deepStrictEqual(recIds(seasonsRowAgain(c)), [70]);
 });
 
 // --- Открытая карточка уходит из ряда новинок (spec kp-main-torrent-news-row) ---
@@ -2921,4 +2895,249 @@ test('film row more unfiltered', () => {
   const c = pagedHome(TOP, 5, { 1: p1 }, { opened: [p1[0].id] });
   drain(c);
   assert.strictEqual(fullList(c, urlOf(TOP), 1).got[0].results[0].id, p1[0].id);
+});
+
+// --- Память открытых сериалов (spec kp-main-opened-series) ---
+
+const SERIES = 'kp_opened_series';
+const seriesOf = (c) => plain(c.store[SERIES]);
+const TOP_SERIES = NEW_ROWS[1].title;
+// Сериал KP «Седьмой» (KP_7, tt7 → TMDB tv/70) и ответ его KP.full; сезоны TMDB — seasonTv(n).
+const SEVENTH = Object.assign(show('Седьмой', '2026', 'tt7'), { id: 'KP_7' });
+const KP_SERIES = { imdb_id: 'tt7', type: 'tv', title: 'Седьмой', original_title: 'Seventh', first_air_date: '2026-01-01' };
+const SEVENTH_3 = { ids: ['KP_7', 'tt7', 70], s: 3, n: 3 };
+const OTHER_SHOW = show('Другой сериал', '2026');
+const seasonTv = (n) => aired('2026-11-10', n);
+const findId = (id) => () => ({ movie_results: [], tv_results: [{ id }] });
+// Ответ сервиса новинок только с рядом сезонов: сериалы ids, сезон 2.
+const seasonsOnly = (...ids) => ({ stale: null, results: [], seasons: ids.map((id) => ({ season: 2, card: seasonShow(id) })) });
+const runLate = (c) => { while (c.late.length) c.late.shift()(); };
+
+test('opened kp series remembered', () => {
+  const c = load({ open: false, movie: KP_SERIES, find: findTv, tv: seasonTv(3) });
+  openKp(c, 'KP_7');
+  assert.deepStrictEqual(seriesOf(c), [SEVENTH_3]);
+  assert.strictEqual(setsOf(c, OPENED), 0);
+  assert.strictEqual(c.done.length, 1);
+});
+
+test('opened tmdb series remembered, no extra request', () => {
+  for (const source of ['tmdb', 'cub']) {
+    const c = load({ open: false, tv: seasonTv(3) });
+    openSource(c, source, { id: 70, method: 'tv', imdb_id: 'tt7' });
+    assert.deepStrictEqual(seriesOf(c), [{ ids: [70, 'tt7'], s: 3, n: 3 }], source);
+    assert.deepStrictEqual(c.tv.map((t) => t.url), ['tv/70'], source);
+    assert.strictEqual(c.done.length, 1, source);
+  }
+});
+
+test('opened series season 1 remembered', () => {
+  const c = load({ open: false });
+  openSource(c, 'tmdb', { id: 71, method: 'tv', imdb_id: '' });
+  assert.deepStrictEqual(seriesOf(c), [{ ids: [71], s: 1, n: 1 }]);
+});
+
+test('opened series without season: null', () => {
+  const c = load({ open: false, tv: 'error' });
+  openSource(c, 'tmdb', { id: 72, method: 'tv', imdb_id: '' });
+  assert.deepStrictEqual(seriesOf(c), [{ ids: [72], s: null, n: null }]);
+});
+
+test('opened series again resets s, moves last', () => {
+  const c = load({ open: false, tv: seasonTv(3), openedSeries: [{ ids: [70, 'tt7'], s: 2, n: 3 }, { ids: [80], s: 2, n: 2 }] });
+  openSource(c, 'tmdb', { id: 70, method: 'tv', imdb_id: 'tt7' });
+  assert.deepStrictEqual(seriesOf(c), [{ ids: [80], s: 2, n: 2 }, { ids: [70, 'tt7'], s: 3, n: 3 }]);
+});
+
+test('opened series again without season: s from n', () => {
+  const c = load({ open: false, tv: 'error', openedSeries: [{ ids: [70, 'tt7'], s: 2, n: 3 }, { ids: [80], s: 2, n: 2 }] });
+  openSource(c, 'tmdb', { id: 70, method: 'tv', imdb_id: 'tt7' });
+  assert.deepStrictEqual(seriesOf(c), [{ ids: [80], s: 2, n: 2 }, { ids: [70, 'tt7'], s: 3, n: 3 }]);
+});
+
+test('opened series merged by imdb', () => {
+  const c = load({ open: false, movie: KP_SERIES, find: findTv, tv: seasonTv(3), openedSeries: [{ ids: [70, 'tt7'], s: 3, n: 3 }] });
+  openKp(c, 'KP_7');
+  assert.deepStrictEqual(seriesOf(c), [{ ids: [70, 'tt7', 'KP_7'], s: 3, n: 3 }]);
+});
+
+test('opened film not in series memory', () => {
+  const c = load({ open: false });
+  openSource(c, 'tmdb', { id: 70, method: 'movie', imdb_id: 'tt7' });
+  assert.strictEqual(c.done.length, 1);
+  assert.ok(!(SERIES in c.store), JSON.stringify(c.store[SERIES]));
+});
+
+test('opened series full error not remembered', () => {
+  const c = load({ open: false, fullError: true, movie: KP_SERIES, find: findTv, tv: seasonTv(3) });
+  openKp(c, 'KP_7');
+  assert.ok(!(SERIES in c.store), JSON.stringify(c.store[SERIES]));
+});
+
+test('series memory capped at 300', () => {
+  const c = load({ open: false, openedSeries: range(1, 300).map((id) => ({ ids: [id], s: 1, n: 1 })) });
+  openSource(c, 'tmdb', { id: 1001, method: 'tv', imdb_id: '' });
+  const got = seriesOf(c);
+  assert.strictEqual(got.length, 300);
+  assert.deepStrictEqual(got[0], { ids: [2], s: 1, n: 1 });
+  assert.deepStrictEqual(got[299], { ids: [1001], s: 1, n: 1 });
+});
+
+test('series memory corrupt: warn', () => {
+  const c = home({ openedSeries: {}, recs: [recShow(60)] });
+  assert.deepStrictEqual(recIds(row(c, REC_SERIES)), [60]);
+  assert.ok(warnedWith(c, 'kp-reactions-fix:', SERIES), JSON.stringify(c.warn));
+});
+
+test('series memory not saved warns', () => {
+  const c = load({ open: false, quota: [SERIES] });
+  openSource(c, 'tmdb', { id: 70, method: 'tv', imdb_id: 'tt7' });
+  assert.strictEqual(c.done.length, 1);
+  assert.ok(warnedWith(c, 'kp-reactions-fix:', SERIES, 'QuotaExceededError'), JSON.stringify(c.warn));
+});
+
+test('seasons opened key removed at start', () => {
+  const c = load({ open: false, seasonsOpened: ['70:6'] });
+  assert.ok(!(SEASONS_OPENED in c.store), JSON.stringify(c.store[SEASONS_OPENED]));
+  assert.ok(!(SERIES in c.store), JSON.stringify(c.store[SERIES]));
+});
+
+// --- Скрытый сериал (spec kp-main-opened-series) ---
+
+test('KP history series hidden by id', () => {
+  const fifth = Object.assign(show('Пятый', '2026'), { id: 'KP_5' });
+  const history = [kp(5, { title: 'Пятый', number_of_seasons: 2, first_air_date: '2025-01-01' })];
+  const got = newNames(drain(newHome({ [TOP_SERIES]: [fifth, OTHER_SHOW] }, { history })), TOP_SERIES);
+  assert.ok(!got.includes(fifth.title), JSON.stringify(got));
+  assert.ok(got.includes(OTHER_SHOW.title), JSON.stringify(got));
+});
+
+test('series found for KP history hidden, season recorded', () => {
+  const history = [kp(6, { title: 'Шестой', original_title: 'Sixth', imdb_id: 'tt6', number_of_seasons: 2, first_air_date: '2020-01-01' })];
+  const c = home({ history, find: findId(60), news: seasonsOnly(60, 61), tv: seasonTv(2) });
+  assert.deepStrictEqual(recIds(row(c, SEASONS_ROW)), [61]);
+  assert.deepStrictEqual(seriesOf(c), [{ ids: [60], s: 2, n: 2 }]);
+  assert.deepStrictEqual(recIds(seasonsRowAgain(c)), [61]);
+});
+
+test('series opened in one source hides the other', () => {
+  const openedSeries = [{ ids: [70, 'tt7'], s: 3, n: 3 }, { ids: ['KP_8', 'tt8', 80], s: 2, n: 2 }];
+  const tv = (id) => seasonTv(id === 80 ? 2 : 3);
+  const c = newHome({ [TOP_SERIES]: [SEVENTH, OTHER_SHOW] }, { openedSeries, find: findTv, tv, news: seasonsOnly(80, 81) });
+  assert.deepStrictEqual(recIds(row(c, SEASONS_ROW)), [81]);
+  const got = newNames(drain(c), TOP_SERIES);
+  assert.ok(!got.includes(SEVENTH.title), JSON.stringify(got));
+  assert.ok(got.includes(OTHER_SHOW.title), JSON.stringify(got));
+});
+
+test('series with newer season not hidden', () => {
+  const c = home({ openedSeries: [{ ids: [70], s: 3, n: 4 }], news: seasonsOnly(70), tv: seasonTv(4) });
+  assert.deepStrictEqual(recIds(row(c, SEASONS_ROW)), [70]);
+});
+
+test('series without season hidden', () => {
+  const c = home({ openedSeries: [{ ids: [72], s: null, n: null }], news: seasonsOnly(72, 73), tv: 'error' });
+  assert.deepStrictEqual(recIds(row(c, SEASONS_ROW)), [73]);
+});
+
+test('history series hidden by id and imdb', () => {
+  const eighth = Object.assign(show('Восьмой', '2026', 'tt8'), { id: 'KP_8' });
+  const history = [{ id: 80, source: 'tmdb', name: 'Сериал 80', imdb_id: 'tt8', number_of_seasons: 2, first_air_date: '2020-01-01' }];
+  const c = newHome({ [TOP_SERIES]: [eighth, OTHER_SHOW] }, { history, find: findId(80), tv: seasonTv(2), news: seasonsOnly(80, 81) });
+  assert.deepStrictEqual(recIds(row(c, SEASONS_ROW)), [81]);
+  const got = newNames(drain(c), TOP_SERIES);
+  assert.ok(!got.includes(eighth.title), JSON.stringify(got));
+  assert.ok(got.includes(OTHER_SHOW.title), JSON.stringify(got));
+});
+
+test('film with series id not hidden', () => {
+  const news = { stale: null, results: [newsFilm(70), newsFilm(71)], seasons: [] };
+  const c = home({ openedSeries: [{ ids: [70], s: 3, n: 3 }], news });
+  assert.deepStrictEqual(recIds(row(c, NEWS_ROW)), [70, 71]);
+});
+
+// --- Сезон скрытого сериала (spec kp-main-opened-series) ---
+
+test('hidden series in lazy row checked, back next build', () => {
+  const c = newHome({ [TOP_SERIES]: [SEVENTH, OTHER_SHOW] }, { openedSeries: [SEVENTH_3], find: findTv, tv: seasonTv(4) });
+  assert.ok(!newNames(drain(c), TOP_SERIES).includes(SEVENTH.title));
+  assert.deepStrictEqual(seriesOf(c), [{ ids: ['KP_7', 'tt7', 70], s: 3, n: 4 }]);
+  assert.ok(newNames(drain(again(c)), TOP_SERIES).includes(SEVENTH.title));
+});
+
+test('now watching hidden series back first next build', () => {
+  const over = { movies: [], series: [NEWER, SEVENTH, FRESH], find: findTv, tv: (id) => seasonTv(id === 70 ? 4 : 2) };
+  const c = homeWith(Object.assign({ openedSeries: [SEVENTH_3] }, over));
+  assert.ok(!names(row(c, SERIES_ROW)).includes(SEVENTH.title));
+  assert.deepStrictEqual(seriesOf(c), [{ ids: ['KP_7', 'tt7', 70], s: 3, n: 4 }]);
+  const next = nextHome(c, Object.assign({ openedSeries: seriesOf(c) }, over));
+  assert.strictEqual(names(row(next, SERIES_ROW))[0], SEVENTH.title);
+});
+
+test('history series record from number_of_seasons', () => {
+  const history = [{ id: 80, source: 'tmdb', name: 'Сериал 80', number_of_seasons: 2, first_air_date: '2020-01-01' }];
+  const c = home({ history, news: seasonsOnly(80, 81), tv: seasonTv(3) });
+  assert.deepStrictEqual(recIds(row(c, SEASONS_ROW)), [81]);
+  assert.deepStrictEqual(seriesOf(c), [{ ids: [80], s: 2, n: 3 }]);
+  assert.deepStrictEqual(recIds(seasonsRowAgain(c)), [80, 81]);
+});
+
+test('history series without seasons count: first season', () => {
+  const ninth = Object.assign(show('Девятый', '2026', 'tt9'), { id: 'KP_9' });
+  const history = [{ id: 90, source: 'tmdb', name: 'Сериал 90', imdb_id: 'tt9', first_air_date: '2020-01-01' }];
+  const c = newHome({ [TOP_SERIES]: [ninth, OTHER_SHOW] }, { history, find: findId(90), tv: seasonTv(3) });
+  assert.ok(!newNames(drain(c), TOP_SERIES).includes(ninth.title));
+  assert.deepStrictEqual(seriesOf(c), [{ ids: ['KP_9', 'tt9', 90], s: 3, n: 3 }]);
+  assert.ok(!newNames(drain(again(c)), TOP_SERIES).includes(ninth.title));
+});
+
+test('series opened during season check: both kept', () => {
+  const tv = (id) => seasonTv(id === 80 ? 2 : 4);
+  const c = newHome({ [TOP_SERIES]: [SEVENTH, OTHER_SHOW] }, { openedSeries: [SEVENTH_3], find: findTv, tv, defer: true });
+  assert.ok(!newNames(drain(c), TOP_SERIES).includes(SEVENTH.title));
+  openSource(c, 'tmdb', { id: 80, method: 'tv', imdb_id: '' });
+  assert.deepStrictEqual(seriesOf(c), [SEVENTH_3, { ids: [80], s: 2, n: 2 }]);
+  runLate(c);
+  assert.deepStrictEqual(seriesOf(c), [{ ids: ['KP_7', 'tt7', 70], s: 3, n: 4 }, { ids: [80], s: 2, n: 2 }]);
+});
+
+test('hidden series title not found: warn, memory kept', () => {
+  const c = newHome({ [TOP_SERIES]: [SEVENTH, OTHER_SHOW] }, { openedSeries: [SEVENTH_3], find: NOT_FOUND, search: NO_RESULTS });
+  assert.ok(!newNames(drain(c), TOP_SERIES).includes(SEVENTH.title));
+  assert.strictEqual(setsOf(c, SERIES), 0);
+  assert.ok(warnedWith(c, 'kp-reactions-fix:', SEVENTH.title, 'no tmdb tv title'), JSON.stringify(c.warn));
+});
+
+test('hidden series season failed: warn, memory kept', () => {
+  const c = home({ openedSeries: [{ ids: [70], s: 3, n: 3 }], news: seasonsOnly(70, 71), tv: 'error' });
+  assert.deepStrictEqual(recIds(row(c, SEASONS_ROW)), [71]);
+  assert.strictEqual(setsOf(c, SERIES), 0);
+  assert.ok(warnedWith(c, 'kp-reactions-fix:', 'Сериал 70', 'error'), JSON.stringify(c.warn));
+});
+
+// --- Открытый сериал в остальных рядах Главной ---
+
+test('now watching hides opened series', () => {
+  const c = homeWith({ movies: [], series: [NEWER, SEVENTH, FRESH], movie: KP_SERIES, find: findTv, tv: seasonTv(3) });
+  assert.ok(names(row(c, SERIES_ROW)).includes(SEVENTH.title));
+  openKp(c, 'KP_7');
+  assert.deepStrictEqual(names(row(c, SERIES_ROW, c.main()[0])).sort(), [NEWER.title, FRESH.title].sort());
+  assert.ok(names(fullList(c, SERIES_URL, 1).got[0]).includes(SEVENTH.title));
+});
+
+// Страница page ряда сериалов title: n сериалов «<title> <page>-<i>».
+const showsPage = (title, page, n = 20) => Array.from({ length: n }, (_, i) => show(title + ' ' + page + '-' + (i + 1), '2026'));
+
+test('series row refills hidden from next page', () => {
+  const p2 = showsPage(TOP_SERIES, 2);
+  const p3 = showsPage(TOP_SERIES, 3);
+  const c = pagedHome(TOP_SERIES, 5, { 2: p2, 3: p3 }, { random: pickFor(TOP_SERIES, 0.2), openedSeries: [{ ids: [p2[0].id], s: 3, n: 3 }] });
+  assert.deepStrictEqual(newNames(drain(c), TOP_SERIES), names({ results: p2.slice(1).concat([p3[0]]) }));
+  assert.deepStrictEqual(askedPages(c, TOP_SERIES), [2, 3]);
+});
+
+test('recs row hides opened series', () => {
+  const c = home({ recs: [recShow(60), recShow(61), recShow(62)], openedSeries: [{ ids: [61], s: 2, n: 2 }] });
+  assert.deepStrictEqual(recIds(row(c, REC_SERIES)).sort(), [60, 62]);
+  assert.deepStrictEqual(recIdsOf(c.ctx.Lampa.Recomends.get('tv')).sort(), [60, 61, 62]);
 });
