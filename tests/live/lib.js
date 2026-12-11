@@ -14,6 +14,21 @@ var Live = {
   }
 };
 
+// Выполнить fn и в finally вернуть ключи localStorage keys к значениям до вызова: шаг не оставляет
+// следов в памяти пользователя. Возврат — через Lampa.Storage.set без события: он пишет тот же текст
+// и обновляет кэш Lampa.Storage.get, который прямая запись в localStorage не трогает.
+async function keepStorage(keys, fn) {
+  var before = keys.map(function (key) { return window.localStorage.getItem(key); });
+  try {
+    return await fn();
+  } finally {
+    keys.forEach(function (key, i) {
+      Lampa.Storage.set(key, before[i] === null ? '' : before[i], true);
+      if (before[i] === null) window.localStorage.removeItem(key);
+    });
+  }
+}
+
 // Штатные ряды Главной KP по url коллекции, как NOW_WATCHING в plugins/kp-reactions-fix.js.
 var URLS = ['api/v2.2/films/collections?type=TOP_POPULAR_MOVIES', 'api/v2.2/films/collections?type=POPULAR_SERIES'];
 // url рядов «Новинки на торрентах» и «Новые сезоны на торрентах» (NEWS_URL и SEASONS_URL плагина) и

@@ -1,0 +1,41 @@
+{
+  "verdict": "approve",
+  "round": 3,
+  "reviewer": "architect-reviewer",
+  "reasoning": "The round-2 catcher finding is fixed. Decision 5 sends an empty on-screen «Новинки на торрентах» row to the existing loadMain + Activity.push branch of rows.js, so opened-movies.sh ROW 1 now reaches the memory-hiding check, and task 3.2 runs it. When the row has cards the edit changes nothing, so the decision does not depend on the predicted red.",
+  "classes": {
+    "simpler": {
+      "evidence": "Unchanged since round 1. Decisions 2 and 3 each reject a simpler alternative with a scenario-level reason: accepting absence in OPENED=true, and accepting 0 DOM cards. Decision 5 adds one condition to an existing filter (tests/live/opened-movies/rows.js:47) and reuses the existing loadMain branch (:48, :59). Non-Goal 3 keeps rows.js off keepStorage (§VII).",
+      "result": "ok"
+    },
+    "map": {
+      "evidence": "tasks.md Scenario → test map has one row for each of the 9 scenarios in specs/now-watching-new-releases/spec.md, all mapped to existing unit tests. The live new-first-check steps are mapped as extra coverage. Two scenarios outside the delta are mapped to the live steps this change edits. kp-main-torrent-news-row «Ряд на приставке» (openspec/specs/kp-main-torrent-news-row/spec.md:25) maps to torrent-news.sh home. kp-main-opened-movies «Открытый фильм уходит из рядов» (openspec/specs/kp-main-opened-movies/spec.md:114) maps to opened-movies.sh step rows.",
+      "result": "ok"
+    },
+    "red": {
+      "evidence": "tasks.md 1.1 records 'no RED' with a reason: only live tests and spec wording change. The reproduction is in proposal.md Why and in snapshot NOTES.md 2026-12-10_kp-reactions-fix-kp-main-hide-opened-series. The rows.js red is a prediction from reading the code, and design.md decision 5 says so. Task 3.2 runs opened-movies.sh after the edit.",
+      "result": "ok"
+    },
+    "platform": {
+      "evidence": "The round-2 path nit is fixed: Context now places force-stop in restart_lampa, and tests/live/lib.sh:17 confirms it. The round-2 checks still hold: cdp.py timeout=20 (tools/cdp.py:47), sleep 15 after launch (lib.sh:19), TRAILER_TIMEOUT_MS 10000 (plugins/kp-reactions-fix.js:87), memory writes in ready() before oncomplite (:674-676), and the onerror path skips ready() (:686-689). Decision 5 depends on two facts, both read in the code. (1) torrent-quality-badge.js splices only the rendered line.data.results (plugins/torrent-quality-badge.js:504-506), so loadMain's raw KP.main rows (tests/live/lib.js:74-86) keep their cards. The proposal records KP.main building 12 cards for torrent_news while the DOM showed 0. (2) editSeen writes only when fn reports a change (plugins/kp-reactions-fix.js:351-354). So the loadMain at rows.js:48, which runs before the snapshot at :52 (pre-existing in the ROW 3 path), repeats the restart's build without changing kp_now_watching_seen. Task 3.2's before/after equality is therefore not broken by the new path.",
+      "result": "ok"
+    },
+    "replaced": {
+      "evidence": "Decision 3 lists the two proofs dropped from home.js and their catchers (unchanged since round 2). When the on-screen ROW 1 is empty, decision 5 replaces pressing OK on its card (rows.js:54-57) with Activity.push (:59). This loses no proof. The rows.js header (:6-7) states that OK calls the same Activity.push. ROWs 0 and 2 still take the enter() path. The hiding assertion (:76-77) has always used a fresh loadMain.",
+      "result": "ok"
+    },
+    "catcher": {
+      "evidence": "Round-2 finding fixed. Trace of opened-movies.sh ROW 1 after decision 5, against today's state: the on-screen line has 0 results and fails the new `&& l.data.results.length` filter. line is then undefined, and the row comes from loadMain (rows.js:48), which holds the plugin's 11-12 non-hidden cards. Activity.push opens the full card (:59), and tmdb.full's ready() writes rememberOpened (plugins/kp-reactions-fix.js:675). That write is awaited at :68-71. The new loadMain must not contain the film (:76-77), and «Ещё» must contain it (:78). Every step hits a Live.check, and the run happens in task 3.2 together with torrent-news.sh home. opened-series.sh ROW 5 shares rows.js. Its on-screen row had cards on 12-10, so the filter keeps the line branch unchanged, and task 3.2 reruns it. The tmdb.full timeout catcher (decision 2, task 2.2) is unchanged from round 2.",
+      "result": "ok"
+    },
+    "length": {
+      "evidence": "The delta is unchanged since round 1. In the requirement «Новые карточки первыми», the edited sentence grows from 18 to 30 words. The 12 added words are 'перестать быть новой' plus the 'не скрытая памятью открытых (...)' clause. Scenarios «Открытая карточка» and «Открыта карточка TMDB» each gain the 5-word WHEN clause 'и память открытых его не скрывает'. All of it is asserted by 'opened card back in place', 'opened tmdb card back in place' (f=0, place in the next build, presence in the row) and by live OPENED=true (at>0, f===0).",
+      "result": "ok"
+    },
+    "bespoke": {
+      "evidence": "design.md '## Standard approach' names fixture setup/teardown (snapshot, mutate, restore in finally) and the in-repo prior art tests/live/opened-movies/rows.js. The design follows it. The plan adds no script or check: keepStorage is a test helper in tests/live/lib.js, and decision 5 is one condition in an existing live step.",
+      "result": "ok"
+    }
+  },
+  "scenario_coverage": []
+}
