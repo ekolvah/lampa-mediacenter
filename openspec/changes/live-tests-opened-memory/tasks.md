@@ -5,15 +5,15 @@
 
 ## 1. RED
 
-- [ ] 1.1 no RED: правятся только живые тесты и формулировка спеки, pytest-теста нет. Воспроизведение
+- [x] 1.1 no RED: правятся только живые тесты и формулировка спеки, pytest-теста нет. Воспроизведение
   описано в proposal.md, раздел Why. На приставке оба скрипта падают на текущем `main`:
   - `now-watching.sh`: «нет в ряду фильмов» на `new-first-check`, `OPENED = true`;
   - `torrent-news.sh home`: «карточек 0».
 
 ## 2. now-watching
 
-- [ ] 2.1 `tests/live/lib.js`: `keepStorage(keys, fn)` по design.md, решение 1.
-- [ ] 2.2 `tests/live/now-watching/new-first-check.js` по design.md, решение 2:
+- [x] 2.1 `tests/live/lib.js`: `keepStorage(keys, fn)` по design.md, решение 1.
+- [x] 2.2 `tests/live/now-watching/new-first-check.js` по design.md, решение 2:
   - открытие тайтла внутри `keepStorage(['kp_opened_movies', 'kp_opened_series'], …)`;
   - ожидание тайтла `t` — до 5 с, ответа `tmdb.full` — до 12 с;
   - нет ответа → `Live.check` с причиной (возможная поздняя запись в память);
