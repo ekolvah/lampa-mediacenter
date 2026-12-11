@@ -45,7 +45,7 @@
 
 ## 5. Deliver
 
-- [ ] 5.1 `agent-process archive_change torrent-news-home-season-wait`, затем
+- [x] 5.1 `agent-process archive_change torrent-news-home-season-wait`, затем
   `gh pr create --title "fix: torrent-news-home-season-wait" --body-file <отчёт>`. В отчёте —
   tracking issue простой ссылкой, карта, принципы §I, §IV, §V.
 - [ ] 5.2 `gh pr merge <PR> --auto --squash`, `agent-process wait_for_pr <PR>`. Не больше трёх раундов
