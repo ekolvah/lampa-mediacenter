@@ -31,13 +31,13 @@
 
 ## 4. Verify
 
-- [ ] 4.1 `/simplify`, коммит правок.
-- [ ] 4.2 `openspec validate --strict --all`.
-- [ ] 4.3 `pre-commit run --hook-stage manual --all-files --show-diff-on-failure`.
+- [x] 4.1 `/simplify`, коммит правок.
+- [x] 4.2 `openspec validate --strict --all`.
+- [x] 4.3 `pre-commit run --hook-stage manual --all-files --show-diff-on-failure`.
 
 ## 5. Deliver
 
-- [ ] 5.1 `agent-process archive_change live-tests-keep-storage`, затем
+- [x] 5.1 `agent-process archive_change live-tests-keep-storage`, затем
   `gh pr create --title "fix: live-tests-keep-storage" --body-file <отчёт>`. В отчёте — tracking
   issue простой ссылкой.
 - [ ] 5.2 `gh pr merge <PR> --auto --squash`, `agent-process wait_for_pr <PR>`. Не больше трёх раундов
