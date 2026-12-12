@@ -709,16 +709,12 @@
         function ready() {
           if (--waiting) return;
           if (!result || !result.movie) return oncomplite(result);
-          var tv = title.method === 'tv';
-          if (title.method === 'movie') rememberOpened([title.id, result.movie.imdb_id]);
-          else if (tv) rememberSeries([title.id, result.movie.imdb_id], number);
-          // KP id — по ответу поиска Кинопоиска, открытие его не ждёт (design.md kp-opened-cross-source).
-          if (tv || title.method === 'movie') {
-            resolveKpId(result.movie, tv, function (kpId) {
-              if (!kpId) return;
-              if (tv) rememberSeries([title.id, kpId], number);
-              else rememberOpened([kpId]);
-            });
+          if (title.method === 'movie' || title.method === 'tv') {
+            var tv = title.method === 'tv';
+            var remember = function (ids) { if (tv) rememberSeries(ids, number); else rememberOpened(ids); };
+            remember([title.id, result.movie.imdb_id]);
+            // KP id — по ответу поиска Кинопоиска, открытие его не ждёт (design.md kp-opened-cross-source).
+            resolveKpId(result.movie, tv, function (kpId) { if (kpId) remember([title.id, kpId]); });
           }
           trailers(result, title, result.videos, season, function () { oncomplite(result); });
         }
