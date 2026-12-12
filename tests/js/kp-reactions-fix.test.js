@@ -532,7 +532,7 @@ test('no imdb_id searches by title and year', () => {
 });
 
 test('empty find falls back to title search', () => {
-  const c = load({ find: NOT_FOUND, search: { results: [{ id: 77338, title: '1+1', original_title: 'Intouchables' }] } });
+  const c = load({ find: NOT_FOUND, search: { results: [{ id: 77338, title: '1+1', original_title: 'Intouchables', release_date: '2011-11-02' }] } });
   assert.deepStrictEqual(c.get.map((g) => g.url), [
     'find/tt1675434?external_source=imdb_id',
     'search/movie?query=' + q('1+1') + '&primary_release_year=2011',
@@ -549,16 +549,16 @@ test('title match skips first result with other title', () => {
 
 test('original title matches when russian differs', () => {
   const movie = { imdb_id: '', type: 'movie', title: 'Цикл зверя', original_title: 'The Cycle', release_date: '2026-10-23' };
-  const c = load({ movie, search: { results: [{ id: 1290418, title: 'Цикл', original_title: 'THE CYCLE' }] } });
+  const c = load({ movie, search: { results: [{ id: 1290418, title: 'Цикл', original_title: 'THE CYCLE', release_date: '2026-10-23' }] } });
   assert.deepStrictEqual(c.videos, [{ method: 'movie', id: 1290418 }]);
 });
 
 test('title match ignores case, yo and punctuation', () => {
   const knight = { imdb_id: '', type: 'movie', title: 'Темный рыцарь', original_title: 'Batman', release_date: '2008-07-14' };
-  const c1 = load({ movie: knight, search: { results: [{ id: 155, title: 'Тёмный рыцарь', original_title: 'The Dark Knight' }] } });
+  const c1 = load({ movie: knight, search: { results: [{ id: 155, title: 'Тёмный рыцарь', original_title: 'The Dark Knight', release_date: '2008-07-14' }] } });
   assert.deepStrictEqual(c1.videos, [{ method: 'movie', id: 155 }]);
   const odd = Object.assign({}, FOREST, { title: 'Жизнь, заново!', original_title: 'X' });
-  const c2 = load({ movie: odd, search: { results: [{ id: 7, title: 'жизнь  заново', original_title: 'Y' }] } });
+  const c2 = load({ movie: odd, search: { results: [{ id: 7, title: 'жизнь  заново', original_title: 'Y', release_date: '2026-02-01' }] } });
   assert.deepStrictEqual(c2.videos, [{ method: 'movie', id: 7 }]);
 });
 
@@ -846,7 +846,8 @@ test('no title, service gave nothing: answer as is, warning', () => {
 
 test('tmdb and cub card: service video first, no title search', () => {
   for (const source of ['tmdb', 'cub']) {
-    const c = load({ open: false, movie: BLACK_LOTUS, videos: EN_VIDEOS, service: PICK });
+    const kpsearch = [{ type: 'tv', results: [{ id: 'KP_1', title: BLACK_LOTUS.name, first_air_date: '2021' }] }];
+    const c = load({ open: false, movie: BLACK_LOTUS, videos: EN_VIDEOS, service: PICK, kpsearch });
     openSource(c, source, { id: 84553, method: 'tv' });
     assert.deepStrictEqual(c.service, [{ url: LOTUS_URL, timeout: 10000 }], source);
     assert.strictEqual(c.done.length, 1, source);

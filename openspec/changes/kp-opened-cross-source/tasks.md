@@ -14,11 +14,11 @@
 
 ## 2. Кавычки и поиск KP id
 
-- [ ] 2.1 `cleanTitle()`: серия символов, кроме букв, цифр и `-`, — один пробел (`/[^\p{L}\p{N}\-]+/gu`),
+- [x] 2.1 `cleanTitle()`: серия символов, кроме букв, цифр и `-`, — один пробел (`/[^\p{L}\p{N}\-]+/gu`),
   комментарий об отличии от копии `kp_source.js` (design.md, решение 3). Проверка: `node --test
   tests/js/kp-reactions-fix.test.js`, тесты «title match ignores quotes», «opened tmdb series with
   quotes gets kp id».
-- [ ] 2.2 `pickMatch(results, want, year, tv)` из `searchByTitle()`; `resolveKpId(movie, tv, cb)` на нём
+- [x] 2.2 `pickMatch(results, want, year, tv)` из `searchByTitle()`; `resolveKpId(movie, tv, cb)` на нём
   (источник `KP` в момент вызова, группа типа карточки, не найден или нет `KP` —
   `console.warn('kp-reactions-fix: no KP match', …)` и `cb(null)`; срок `KP_SEARCH_TIMEOUT_MS` = 45 000); `rememberSeries` сливает все записи с общим id (design.md, решение 1);
   вызов из `ready()` обёртки `full`
