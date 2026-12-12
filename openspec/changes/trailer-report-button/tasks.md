@@ -34,7 +34,7 @@
   ведёт `lastReport` для любого первого ролика (`shown`, `tmdb_videos`); пункт на `options` по `e.link.card`; `reportTrailer()` с `Noty`, `console.warn`
   и общим `xhrReason()` (design.md, решения 2 и 7). Проверка: `node --test tests/js/kp-reactions-fix.test.js`;
   коммит группы.
-- [ ] 3.2 `tests/live/kp-trailers/report-menu.js` и шаг в `tests/live/kp-trailers.sh`. На помощниках
+- [x] 3.2 `tests/live/kp-trailers/report-menu.js` и шаг в `tests/live/kp-trailers.sh`. На помощниках
   `lib.js`: `openCard(kpCard(5512124))` и `openCard(sourceCard('tmdb', …))` для TMDB-карточки с
   трейлером от сервиса (выбрать при реализации через `serviceFirst`); `askService` перевести на `$.param` вместе с
   3.1. Вызвать `options` и найти «Неверный трейлер». Пункт не выбирается: жалоба настоящая.
