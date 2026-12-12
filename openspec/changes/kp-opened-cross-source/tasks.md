@@ -5,12 +5,12 @@
 
 ## 1. RED
 
-- [ ] 1.1 `tests/js/kp-reactions-fix.test.js`: двойник источника `KP` получает `discovery().search(params,
+- [x] 1.1 `tests/js/kp-reactions-fix.test.js`: двойник источника `KP` получает `discovery().search(params,
   oncomplite)` — ответ из опции `kpsearch` через `answer()`/`reply()` (по умолчанию `[]`, `'never'` —
   ответа нет), вызовы в `calls.kpsearch`; без источника `KP` — `drop: ['Api.sources.KP']`. Тесты по
   таблице «Scenario → test map»: новые и переписанные «opened tmdb film remembered», «kp card without
   imdb stays», «opened tmdb series remembered, no extra request», «opened memory capped at 600».
-- [ ] 1.2 `agent-process check_red tests/test_plugin_js.py::test_plugin_js`, коммит RED.
+- [x] 1.2 `agent-process check_red tests/test_plugin_js.py::test_plugin_js`, коммит RED.
 
 ## 2. Кавычки и поиск KP id
 

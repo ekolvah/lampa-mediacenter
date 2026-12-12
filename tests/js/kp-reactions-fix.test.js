@@ -70,9 +70,12 @@ const plain = (x) => JSON.parse(JSON.stringify(x));
 // newsOpened — старого ключа kp_torrent_news_opened (перенос при запуске), по умолчанию ключей нет;
 // localStorage.removeItem удаляет ключ из того же хранилища. fullError — full KP и источников ядра
 // отвечает ошибкой. full источника ядра отдаёт imdb_id из params, если он там есть, иначе из movie.
+// Поиск Кинопоиска (design.md kp-opened-cross-source, решение 5): KP.discovery().search пишет params в
+// calls.kpsearch и отвечает kpsearch — группами [{ type, results }] или функцией от раскодированного
+// query, 'never' — ответа нет; kpdefer — ответ в calls.late. Убрать источник — drop: ['Api.sources.KP'].
 function load(over) {
-  const opts = Object.assign({ genres: GENRES, movie: MOVIE, find: FOUND_MOVIE, search: NO_RESULTS, videos: VIDEOS, reactions: REACTIONS, tv: ONE_SEASON, season: NO_RESULTS, parts: HOME, pages: () => NO_RESULTS, active: null, today: TODAY, jacred: 1, news: { stale: null, results: [], seasons: [] }, open: true, history: [], appready: false, scan: [], recs: [], defer: false, drop: [], bookmarks: [], sync: true }, over);
-  const calls = { get: [], tv: [], videos: [], reactions: [], service: [], jacred: [], news: [], warn: [], error: [], noty: [], list: [], done: [], listeners: {}, shown: [], timers: [], late: [], sets: [], routes: [], toggles: [], removes: [], visible: [], styles: [], sync: opts.sync, mains: 0 };
+  const opts = Object.assign({ genres: GENRES, movie: MOVIE, find: FOUND_MOVIE, search: NO_RESULTS, videos: VIDEOS, reactions: REACTIONS, tv: ONE_SEASON, season: NO_RESULTS, parts: HOME, pages: () => NO_RESULTS, active: null, today: TODAY, jacred: 1, news: { stale: null, results: [], seasons: [] }, open: true, history: [], appready: false, scan: [], recs: [], defer: false, drop: [], bookmarks: [], sync: true, kpsearch: [] }, over);
+  const calls = { get: [], tv: [], videos: [], reactions: [], service: [], jacred: [], news: [], warn: [], error: [], noty: [], list: [], done: [], listeners: {}, shown: [], timers: [], late: [], sets: [], routes: [], toggles: [], removes: [], visible: [], styles: [], kpsearch: [], sync: opts.sync, mains: 0 };
   calls.fire = () => calls.timers.splice(0).forEach((t) => t.fn());
   calls.fireMs = (ms) => calls.timers.filter((t) => t.ms === ms).forEach((t) => {
     calls.timers.splice(calls.timers.indexOf(t), 1);
@@ -104,6 +107,17 @@ function load(over) {
       reply(own || opts.pages(params.url, params.page), (json) => ok(plain(json)), err);
     },
     menu(params, ok) { if (opts.genres !== 'never') ok(plain(opts.genres)); },
+    discovery() {
+      return {
+        search(params, ok) {
+          calls.kpsearch.push(plain(params));
+          const a = answer(opts.kpsearch, decodeURIComponent(params.query));
+          const send = () => reply(a, (json) => ok(plain(json)), () => {});
+          if (opts.kpdefer) calls.late.push(send);
+          else send();
+        },
+      };
+    },
   };
   // full источника ядра: ответ уже несёт видео и реакции источника.
   const sourceFull = (params, ok, err) => {
@@ -607,6 +621,11 @@ test('title search retry rejects undated result', () => {
   const name = 'Всё в твоих руках';
   const c = load({ movie: show(name, '2026'), search: byYear([tvHit(318352, name, '')]) });
   assertNoTmdbTitle(c, name, '2026');
+});
+
+test('title match ignores quotes', () => {
+  const c = load({ movie: show('ФГУП ЛУЧ', '2026'), search: { results: [tvHit(249723, 'ФГУП «ЛУЧ»', '2026-03-01')] } });
+  assert.deepStrictEqual(c.reactions, [{ method: 'tv', id: 249723 }]);
 });
 
 test('empty videos, service gave nothing: no trailers, warning', () => {
@@ -2686,20 +2705,73 @@ test('opened kp film remembered', () => {
   assert.strictEqual(c.done.length, 1);
 });
 
+// Ответ поиска Кинопоиска: группа type с карточками KP (kp_source.js, год — строкой).
+const kpGroup = (type, ...results) => [{ type, results }];
+const kpFilm = (id, title, year, original) => ({ id, title, original_title: original || title, release_date: year });
+const kpTv = (id, title, year) => ({ id, title, original_title: title, first_air_date: year });
+const KP_1PLUS1 = kpGroup('movie', kpFilm('KP_1', '1+1', '2011', 'Intouchables'));
+// Фильм TMDB «Лес» 2026 года (ответ full источника ядра).
+const TMDB_FOREST = { title: 'Лес', original_title: 'Лес', release_date: '2026-02-01' };
+const OPEN_550 = { id: 550, method: 'movie', imdb_id: 'tt1' };
+
 test('opened tmdb film remembered', () => {
   for (const source of ['tmdb', 'cub']) {
-    const c = load({ open: false });
-    openSource(c, source, { id: 550, method: 'movie', imdb_id: 'tt1' });
-    assert.deepStrictEqual(openedOf(c), [550, 'tt1'], source);
+    const c = load({ open: false, kpsearch: KP_1PLUS1, kpdefer: true });
+    openSource(c, source, OPEN_550);
     assert.strictEqual(c.done.length, 1, source);
+    assert.deepStrictEqual(openedOf(c), [550, 'tt1'], source);
+    runLate(c);
+    assert.deepStrictEqual(openedOf(c), [550, 'tt1', 'KP_1'], source);
+    assert.deepStrictEqual(c.kpsearch, [{ query: q('1+1') }], source);
   }
 });
 
-test('opened same film again: no write', () => {
-  const c = load({ open: false, opened: [550, 'tt1'] });
-  openSource(c, 'tmdb', { id: 550, method: 'movie', imdb_id: 'tt1' });
-  assert.strictEqual(setsOf(c, OPENED), 0);
+test('opened tmdb film: kp id by year', () => {
+  const movie = { title: 'Телохранительница', original_title: 'Guarding Stars', release_date: '2026-09-04' };
+  const kpsearch = kpGroup('movie', kpFilm('KP_439784', 'Телохранительница', '2008'), kpFilm('KP_14710457', 'Телохранительница', '2026', 'Guarding Stars'));
+  const c = load({ open: false, movie, kpsearch });
+  openSource(c, 'tmdb', OPEN_550);
+  assert.deepStrictEqual(openedOf(c), [550, 'tt1', 'KP_14710457']);
+});
+
+test('opened tmdb film: kp series not taken', () => {
+  const c = load({ open: false, movie: TMDB_FOREST, kpsearch: kpGroup('tv', kpTv('KP_6', 'Лес', '2026')) });
+  openSource(c, 'tmdb', OPEN_550);
   assert.deepStrictEqual(openedOf(c), [550, 'tt1']);
+  assert.ok(warnedWith(c, 'kp-reactions-fix:', 'no KP match', 'Лес'), JSON.stringify(c.warn));
+});
+
+test('opened tmdb film not in kp: warn', () => {
+  const c = load({ open: false, movie: TMDB_FOREST });
+  openSource(c, 'tmdb', OPEN_550);
+  assert.deepStrictEqual(openedOf(c), [550, 'tt1']);
+  assert.ok(warnedWith(c, 'kp-reactions-fix:', 'no KP match', 'Лес'), JSON.stringify(c.warn));
+});
+
+test('opened tmdb film: kp search timeout warns', () => {
+  const c = load({ open: false, movie: TMDB_FOREST, kpsearch: 'never' });
+  openSource(c, 'tmdb', OPEN_550);
+  assert.strictEqual(c.done.length, 1);
+  assert.ok(!warnedWith(c, 'no KP match'), JSON.stringify(c.warn));
+  c.fireMs(45000);
+  assert.deepStrictEqual(openedOf(c), [550, 'tt1']);
+  assert.ok(warnedWith(c, 'kp-reactions-fix:', 'no KP match', 'Лес', 'timeout'), JSON.stringify(c.warn));
+});
+
+test('opened cub film without KP source: warn', () => {
+  const c = load({ open: false, movie: TMDB_FOREST, drop: ['Api.sources.KP'] });
+  openSource(c, 'cub', OPEN_550);
+  assert.strictEqual(c.done.length, 1);
+  assert.deepStrictEqual(openedOf(c), [550, 'tt1']);
+  assert.ok(warnedWith(c, 'kp-reactions-fix:', 'no KP match', 'Лес'), JSON.stringify(c.warn));
+});
+
+test('opened same film again: no write', () => {
+  const c = load({ open: false, opened: [550, 'tt1', 'KP_1'], kpsearch: KP_1PLUS1 });
+  openSource(c, 'tmdb', OPEN_550);
+  assert.strictEqual(setsOf(c, OPENED), 0);
+  assert.deepStrictEqual(openedOf(c), [550, 'tt1', 'KP_1']);
+  assert.strictEqual(c.kpsearch.length, 1);
 });
 
 test('opened kp film without imdb and title', () => {
@@ -2723,9 +2795,9 @@ test('opened full error not remembered', () => {
 });
 
 test('opened memory capped at 600', () => {
-  const c = load({ open: false, opened: range(1, 600) });
+  const c = load({ open: false, opened: range(1, 600), kpsearch: KP_1PLUS1 });
   openSource(c, 'tmdb', { id: 1001, method: 'movie', imdb_id: 'tt1001' });
-  assert.deepStrictEqual(openedOf(c), range(3, 598).concat([1001, 'tt1001']));
+  assert.deepStrictEqual(openedOf(c), range(4, 597).concat([1001, 'tt1001', 'KP_1']));
 });
 
 test('opened memory corrupt: warn', () => {
@@ -2797,11 +2869,25 @@ test('history hides kp card by imdb', () => {
   assert.ok(got.includes(other.title), JSON.stringify(got));
 });
 
+// Фильм TMDB «Тот же» 2026 года: KP-карточка film('Тот же', '2026') без imdb_id в ряду Кинопоиска.
+const TMDB_SAME = { title: 'Тот же', original_title: 'Тот же', release_date: '2026-05-01' };
+
+test('opened in tmdb hides kp card without imdb', () => {
+  const same = film('Тот же', '2026');
+  const other = film('Другой', '2026');
+  const c = newHome({ [TOP]: [same, other] }, { movie: TMDB_SAME, kpsearch: kpGroup('movie', same) });
+  openSource(c, 'tmdb', OPEN_550);
+  const got = newNames(drain(again(c)), TOP);
+  assert.ok(!got.includes(same.title), JSON.stringify(got));
+  assert.ok(got.includes(other.title), JSON.stringify(got));
+});
+
 test('kp card without imdb stays', () => {
   const same = film('Тот же', '2026');
-  const c = newHome({ [TOP]: [same] });
-  openSource(c, 'tmdb', { id: 550, method: 'movie', imdb_id: 'tt1' });
+  const c = newHome({ [TOP]: [same] }, { movie: TMDB_SAME });
+  openSource(c, 'tmdb', OPEN_550);
   assert.deepStrictEqual(newNames(drain(again(c)), TOP), [same.title]);
+  assert.strictEqual(c.kpsearch.length, 1);
 });
 
 test('opened tv card not hidden', () => {
@@ -2921,14 +3007,50 @@ test('opened kp series remembered', () => {
   assert.strictEqual(c.done.length, 1);
 });
 
+// Сериал TMDB (ответ full источника ядра): name, original_name, first_air_date.
+const tmdbTv = (name, date) => ({ name, original_name: name, first_air_date: date });
+const TMDB_SEVENTH = { name: 'Седьмой', original_name: 'Seventh', first_air_date: '2026-01-01' };
+const KP_SEVENTH = kpGroup('tv', Object.assign(kpTv('KP_7', 'Седьмой', '2026'), { original_title: 'Seventh' }));
+const OPEN_70 = { id: 70, method: 'tv', imdb_id: 'tt7' };
+
 test('opened tmdb series remembered, no extra request', () => {
   for (const source of ['tmdb', 'cub']) {
-    const c = load({ open: false, tv: seasonTv(3) });
-    openSource(c, source, { id: 70, method: 'tv', imdb_id: 'tt7' });
-    assert.deepStrictEqual(seriesOf(c), [{ ids: [70, 'tt7'], s: 3, n: 3 }], source);
+    const c = load({ open: false, movie: TMDB_SEVENTH, tv: seasonTv(3), kpsearch: KP_SEVENTH });
+    openSource(c, source, OPEN_70);
+    assert.deepStrictEqual(seriesOf(c), [{ ids: [70, 'tt7', 'KP_7'], s: 3, n: 3 }], source);
     assert.deepStrictEqual(c.tv.map((t) => t.url), ['tv/70'], source);
+    assert.deepStrictEqual(c.get, [], source);
+    assert.deepStrictEqual(c.kpsearch, [{ query: q('Седьмой') }], source);
     assert.strictEqual(c.done.length, 1, source);
   }
+});
+
+test('opened tmdb series with quotes gets kp id', () => {
+  const movie = tmdbTv('ФГУП «ЛУЧ»', '2026-03-01');
+  const c = load({ open: false, movie, tv: seasonTv(1), kpsearch: kpGroup('tv', kpTv('KP_5386333', 'ФГУП ЛУЧ', '2026')) });
+  openSource(c, 'tmdb', { id: 249723, method: 'tv', imdb_id: 'tt29414712' });
+  assert.deepStrictEqual(seriesOf(c), [{ ids: [249723, 'tt29414712', 'KP_5386333'], s: 1, n: 1 }]);
+});
+
+test('opened tmdb series not in kp: warn', () => {
+  const c = load({ open: false, movie: tmdbTv('Лес', '2026-02-01'), tv: seasonTv(3), kpsearch: kpGroup('movie', kpFilm('KP_6', 'Лес', '2026')) });
+  openSource(c, 'tmdb', OPEN_70);
+  assert.deepStrictEqual(seriesOf(c), [{ ids: [70, 'tt7'], s: 3, n: 3 }]);
+  assert.ok(warnedWith(c, 'kp-reactions-fix:', 'no KP match', 'Лес'), JSON.stringify(c.warn));
+});
+
+test('opened tmdb series folds two records', () => {
+  const openedSeries = [{ ids: ['KP_7'], s: 2, n: 2 }, { ids: [80], s: 1, n: 1 }, { ids: [70, 'tt7'], s: 3, n: 3 }];
+  const c = load({ open: false, movie: TMDB_SEVENTH, tv: seasonTv(3), kpsearch: KP_SEVENTH, openedSeries });
+  openSource(c, 'tmdb', OPEN_70);
+  assert.deepStrictEqual(seriesOf(c), [{ ids: [80], s: 1, n: 1 }, { ids: [70, 'tt7', 'KP_7'], s: 3, n: 3 }]);
+});
+
+test('opened tmdb series folds two records without season', () => {
+  const openedSeries = [{ ids: ['KP_7'], s: 2, n: 2 }, { ids: [70, 'tt7'], s: 3, n: 4 }];
+  const c = load({ open: false, movie: TMDB_SEVENTH, tv: 'error', kpsearch: KP_SEVENTH, openedSeries });
+  openSource(c, 'tmdb', OPEN_70);
+  assert.deepStrictEqual(seriesOf(c), [{ ids: [70, 'tt7', 'KP_7'], s: 4, n: 4 }]);
 });
 
 test('opened series season 1 remembered', () => {
