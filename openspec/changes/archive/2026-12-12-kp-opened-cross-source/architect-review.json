@@ -1,0 +1,41 @@
+{
+  "verdict": "approve",
+  "round": 3,
+  "reviewer": "architect-reviewer",
+  "reasoning": "The round-2 length finding is fixed: the impossible late-answer guard is gone, the no-season fold has a scenario and a test, and «Поиск не ответил» is consistent. Every rule the plan adds is now observed, traced to a catcher and asserted by a mapped test.",
+  "classes": {
+    "simpler": {
+      "evidence": "design.md decision 1 rejects four alternatives with reasons: the imdbId lookup returns nothing for new releases (observation tt6611324); title+year keys change the memory format and match remakes; a search per row card costs dozens of requests; waiting delays opening the card. The KP_SEARCH_TIMEOUT_MS guard reuses seasonTrailer's TRAILER_TIMEOUT_MS pattern.",
+      "result": "ok"
+    },
+    "map": {
+      "evidence": "Every scenario in the three spec deltas has a row in the tasks.md Scenario → test map, including «Поиск не ответил» → «opened tmdb film: kp search timeout warns», «Две записи одного сериала сливаются» → «opened tmdb series folds two records», and «Две записи сливаются без сезона» → «opened tmdb series folds two records without season».",
+      "result": "ok"
+    },
+    "red": {
+      "evidence": "Group 1 has the new and rewritten tests from the map (1.1) and runs `agent-process check_red` before the RED commit (1.2). Implementation is in group 2.",
+      "result": "ok"
+    },
+    "platform": {
+      "evidence": "kp_source.js (fetched 2026-12-11): search$1 decodes the query (l.680), getList decodes it again (l.373), and results come grouped by type (l.684-713); get() calls network.timeout(20000) twice (l.85, l.93); only non-empty answers are cached. Lampa.Status.error → oncomplite([]), and Reguest.clear() being silent, were read on the box through tools/cdp.py and are cited in design decision 1. The WebView 66 dumpsys reading and the live searches are in the proposal.",
+      "result": "ok"
+    },
+    "replaced": {
+      "evidence": "Decision 3 lists the replaced cleanTitle character class and its effect on searchByTitle. Decision 1 lists the shared `want`, pickMatch replacing matches[0], and the rememberSeries change from first-match to fold-all, each with its reason. No guard is dropped.",
+      "result": "ok"
+    },
+    "catcher": {
+      "evidence": "The 'no KP match' console.warn is reached in every case: not found or ambiguous (pickMatch reason), a failed request (status.error → []), a missing KP source (decision 2), and an aborted request (the timer warns 'timeout'). Design decision 1 explains why a late answer cannot happen: kp_source answers [] at 40 s, and the 45 s timer fires only after clear(). Each case has a scenario and a test.",
+      "result": "ok"
+    },
+    "length": {
+      "evidence": "kp-main-opened-movies KP-search paragraph: ~70 words; tests assert one search, the card's type group, choice by year (with the rest of the rule shared through pickMatch and its kp-card-trailers tests), no waiting, the warn with prefix, name and timeout, and the missing source. kp-main-opened-series fold sentence: ~40 words, asserted with a season and without one (s=n=4 from the latest record). kp-card-trailers comparison sentence: an explicit list of rules, with quotes asserted by «title match ignores quotes».",
+      "result": "ok"
+    },
+    "bespoke": {
+      "evidence": "The `## Standard approach` section names KP's own Lampa.Api.sources.KP.discovery().search and rejects api/v2.2/films?imdbId because that lookup was observed empty for new releases. The plan follows that approach. It adds no new script, check or live test, and the timeout follows the plugin's existing pattern.",
+      "result": "ok"
+    }
+  },
+  "scenario_coverage": []
+}

@@ -85,6 +85,9 @@
   var JACRED_TIMEOUT_MS = 5000;
   // Больше срока поиска в сервисе (8 с): при зависшем YouTube успевает прийти его 502.
   var TRAILER_TIMEOUT_MS = 10000;
+  // Срок поиска Кинопоиска: kp_source.js ждёт 20 с и ещё 20 с повтора через прокси, после
+  // KP.clear() не отвечает вовсе (design.md kp-opened-cross-source, решение 1).
+  var KP_SEARCH_TIMEOUT_MS = 45000;
   // Сколько Главная или страница полного списка ждёт новинок: дольше экран пуст.
   var ROWS_TIMEOUT_MS = 5000;
   // Предел прохода по KP-истории для рекомендаций: меньше первого тика ядра (120 с).
@@ -175,9 +178,10 @@
   var STALE_DAYS = 2;
 
   // normalizeTitle/cleanTitle — копия из kp_source.js (наружу не экспортированы):
-  // регистр, виды дефиса, «ё»/«е» и пунктуация при сравнении не важны.
+  // регистр, виды дефиса, «ё»/«е» и пунктуация при сравнении не важны. Отличие от копии: значимы
+  // только буквы, цифры и дефис — кавычки, скобки и прочие знаки тоже не важны.
   function cleanTitle(str) {
-    return str.replace(/[\s.,:;\u2019'`!?]+/g, ' ').trim();
+    return str.replace(/[^\p{L}\p{N}\-]+/gu, ' ').trim();
   }
 
   function normalizeTitle(str) {
@@ -207,56 +211,80 @@
     return (tv ? movie.first_air_date : movie.release_date) || '';
   }
 
-  // Поиск тайтла по названию: тип из карточки; с годом — первый результат этого года с совпадающим
-  // названием, иначе второй поиск без года и первый совпавший результат с годом ±1 (год Кинопоиска
-  // бывает на год раньше TMDB, design.md season-complete-badge, решение 3); без года — только
-  // единственный. После сбоя поиска второго нет.
+  // Выбор результата поиска по названию: результаты с названием из want; с годом year — первый
+  // этого года, иначе первый с годом ±1 (год Кинопоиска бывает на год раньше TMDB, design.md
+  // season-complete-badge, решение 3); без года — только единственный. Возвращает результат или
+  // причину отказа строкой.
+  function pickMatch(results, want, year, tv) {
+    var matches = (results || []).filter(function (r) {
+      return titles(r.title || r.name, originalName(r)).some(function (t) { return want.indexOf(t) !== -1; });
+    });
+    if (!year) {
+      if (!matches.length) return 'not found';
+      return matches.length > 1 ? 'ambiguous without year' : matches[0];
+    }
+    var exact = matches.filter(function (r) { return releaseDate(r, tv).slice(0, 4) === year; });
+    if (exact.length) return exact[0];
+    var near = matches.filter(function (r) {
+      var y = releaseDate(r, tv).slice(0, 4);
+      return y && Math.abs(y - year) <= 1;
+    });
+    return near.length ? near[0] : 'not found';
+  }
+
+  // Поиск тайтла по названию: тип из карточки, выбор — pickMatch; с годом сначала поиск этого года,
+  // без совпадения — второй поиск без года. После сбоя поиска второго нет.
   function searchByTitle(movie, cb) {
     var tv = isTvCard(movie);
     var method = tv ? 'tv' : 'movie';
     var year = releaseDate(movie, tv).slice(0, 4);
     var url = 'search/' + method + '?query=' + encodeURIComponent(cardName(movie));
-    var want = titles(movie.title, movie.original_title);
+    var want = titles(cardName(movie), originalName(movie));
 
     function fail(reason) {
       console.warn('kp-reactions-fix: no title match', reason, movie.title, year);
       cb(null);
     }
 
-    function found(r) {
-      cb({ method: method, id: r.id });
-    }
-
     function search(query, done) {
       tmdb.get(query, {}, function (answer) {
-        done(((answer && answer.results) || []).filter(function (r) {
-          return titles(r.title || r.name, originalName(r)).some(function (t) {
-            return want.indexOf(t) !== -1;
-          });
-        }));
+        var r = pickMatch(answer && answer.results, want, year, tv);
+        if (typeof r === 'string') done(r);
+        else cb({ method: method, id: r.id });
       }, function () {
         fail('search failed');
       }, { life: WEEK });
     }
 
-    if (!year) {
-      return search(url, function (matches) {
-        if (!matches.length) return fail('not found');
-        if (matches.length > 1) return fail('ambiguous without year');
-        found(matches[0]);
-      });
-    }
+    if (!year) return search(url, fail);
+    search(url + (tv ? '&first_air_date_year=' : '&primary_release_year=') + year, function () {
+      search(url, fail);
+    });
+  }
 
-    search(url + (tv ? '&first_air_date_year=' : '&primary_release_year=') + year, function (matches) {
-      if (matches.length) return found(matches[0]);
-      search(url, function (all) {
-        var near = all.filter(function (r) {
-          var y = releaseDate(r, tv).slice(0, 4);
-          return y && Math.abs(y - year) <= 1;
-        });
-        if (near.length) found(near[0]);
-        else fail('not found');
-      });
+  // KP id тайтла TMDB movie (tv — сериал): один поиск Кинопоиска по названию, выбор — pickMatch в
+  // группе типа карточки. cb(null) — не найден, нет источника KP или срок вышел, причина в console.warn.
+  function resolveKpId(movie, tv, cb) {
+    var name = cardName(movie);
+    var year = releaseDate(movie, tv).slice(0, 4);
+    var KP = Lampa.Api.sources.KP;
+    var finished = false;
+    var timer;
+    function finish(id, reason) {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      if (!id) console.warn('kp-reactions-fix: no KP match', reason, name, year);
+      cb(id);
+    }
+    if (!KP || typeof KP.discovery !== 'function') return finish(null, 'no KP source');
+
+    timer = setTimeout(function () { finish(null, 'timeout'); }, KP_SEARCH_TIMEOUT_MS);
+    KP.discovery().search({ query: encodeURIComponent(name) }, function (groups) {
+      var group = (Array.isArray(groups) ? groups : []).filter(function (g) { return g && g.type === (tv ? 'tv' : 'movie'); })[0];
+      var r = pickMatch(group && group.results, titles(name, originalName(movie)), year, tv);
+      if (typeof r === 'string') finish(null, r);
+      else finish(r.id);
     });
   }
 
@@ -406,11 +434,14 @@
   function cleanIds(ids) {
     return ids.filter(function (id, i) { return id && ids.indexOf(id) === i; });
   }
+  // Есть ли у записи памяти сериалов один из ids.
+  function hasId(record, ids) {
+    return isObject(record) && Array.isArray(record.ids) && record.ids.some(function (id) { return ids.indexOf(id) >= 0; });
+  }
   // Номер записи памяти сериалов с одним из ids или -1.
   function seriesIndex(list, ids) {
     for (var i = 0; i < list.length; i++) {
-      var record = list[i];
-      if (isObject(record) && Array.isArray(record.ids) && record.ids.some(function (id) { return ids.indexOf(id) >= 0; })) return i;
+      if (hasId(list[i], ids)) return i;
     }
     return -1;
   }
@@ -420,15 +451,21 @@
     if (fn(list)) writeIds(SERIES_KEY, list.slice(-SERIES_LIMIT));
   }
 
-  // Открыт сериал: его запись встаёт в конец памяти с s = n = season, без сезона — s = n = прежний n
-  // записи. Запись ищется по общему id, ids сливаются (решение 1).
+  // Открыт сериал: его запись встаёт в конец памяти с s = n = season, без сезона — s = n = n самой
+  // поздней прежней записи. Все записи с общим id сливаются в одну, ids поздней — первыми
+  // (design.md kp-opened-cross-source, решение 1).
   function rememberSeries(ids, season) {
     ids = cleanIds(ids);
     editSeries(function (list) {
-      var i = seriesIndex(list, ids);
-      var old = i < 0 ? { ids: [] } : list.splice(i, 1)[0];
-      var s = season || old.n || null;
-      list.push({ ids: cleanIds(old.ids.concat(ids)), s: s, n: s });
+      var old = [];
+      var n = null;
+      for (var i = list.length - 1; i >= 0; i--) {
+        if (!hasId(list[i], ids)) continue;
+        if (!old.length) n = list[i].n;
+        old = old.concat(list.splice(i, 1)[0].ids);
+      }
+      var s = season || n || null;
+      list.push({ ids: cleanIds(old.concat(ids)), s: s, n: s });
       return true;
     });
   }
@@ -672,8 +709,13 @@
         function ready() {
           if (--waiting) return;
           if (!result || !result.movie) return oncomplite(result);
-          if (title.method === 'movie') rememberOpened([title.id, result.movie.imdb_id]);
-          else if (title.method === 'tv') rememberSeries([title.id, result.movie.imdb_id], number);
+          if (title.method === 'movie' || title.method === 'tv') {
+            var tv = title.method === 'tv';
+            var remember = function (ids) { if (tv) rememberSeries(ids, number); else rememberOpened(ids); };
+            remember([title.id, result.movie.imdb_id]);
+            // KP id — по ответу поиска Кинопоиска, открытие его не ждёт (design.md kp-opened-cross-source).
+            resolveKpId(result.movie, tv, function (kpId) { if (kpId) remember([title.id, kpId]); });
+          }
           trailers(result, title, result.videos, season, function () { oncomplite(result); });
         }
 
