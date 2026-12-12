@@ -32,6 +32,7 @@ from trailer_service import (  # noqa: E402
     GithubIssues,
     Issue,
     LibraryFinder,
+    Reporter,
     SearchFailed,
     TrackerFailed,
     TrailerAnswer,
@@ -177,9 +178,8 @@ NOW = datetime(2026, 12, 12, 10, 30, tzinfo=UTC)
 def serving(
     finder: TrailerFinder, clock: Clock, tracker: FakeTracker | None = None
 ) -> Iterator[str]:
-    server = build_server(
-        finder, clock, port=0, tracker=tracker, versions=VERSIONS, now=lambda: NOW
-    )
+    reporter = Reporter(tracker, VERSIONS, lambda: NOW) if tracker else None
+    server = build_server(finder, clock, port=0, reporter=reporter)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -485,7 +485,12 @@ def test_rejected_profile_400() -> None:
         raise ValueError("season 2 contradicts series=False")
 
     clock = Clock()
-    with serving(LibraryFinder(FakeRetriever(), lambda p, _r: searched.append(p), reject, FakeRetrievalError), clock) as base:
+    with serving(
+        LibraryFinder(
+            FakeRetriever(), lambda p, _r: searched.append(p), reject, FakeRetrievalError
+        ),
+        clock,
+    ) as base:
         status, body = get(Service(FakeFinder(), clock, base), GENTLEMEN + "&season=2&series=0")
     assert status == 400
     assert "contradicts" in body["detail"]

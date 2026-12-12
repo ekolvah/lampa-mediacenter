@@ -15,15 +15,15 @@
 
 ## 2. Сервис: пул и жалоба
 
-- [ ] 2.1 `RecordingRetriever` (кандидаты целиком), `Found(answer, candidates)` в
+- [x] 2.1 `RecordingRetriever` (кандидаты целиком), `Found(answer, candidates)` в
   `LibraryFinder`/`CachedFinder`; `/trailer` отдаёт только `answer` (design.md, решение 1).
   `LibraryFinder` получает ретривер вместо замыкания `find` — существующие `test_library_adapter_*`
   переводятся на новую сигнатуру в той же задаче. Проверка: `pytest tests/test_trailer_service.py -k
   "cache or library or found"`.
-- [ ] 2.2 `IssueTracker.find_or_create`, `Issue`, `TrackerFailed`, `GithubIssues` с маркером
+- [x] 2.2 `IssueTracker.find_or_create`, `Issue`, `TrackerFailed`, `GithubIssues` с маркером
   (design.md, решение 3); `issue_body()`, заголовок, версии при старте (решение 6). Проверка:
   `pytest tests/test_trailer_service.py -k "report or body or github"`.
-- [ ] 2.3 `do_POST /report` через `Handler._send`: `parse_query` тела + `video_id`/`shown`/`tmdb_videos`/
+- [x] 2.3 `do_POST /report` через `Handler._send`: `parse_query` тела + `video_id`/`shown`/`tmdb_videos`/
   `source`/`id`; для `shown=tmdb|tmdb-season` — поиск через `CachedFinder` (design.md, решение 1a);
   400/201/200/409/410/502/503, `labels_dropped` (design.md, решения 1–2); `read_token(.env)` и WARNING без токена (решение 5). Проверка: `pytest
   tests/test_trailer_service.py`; коммит группы.
