@@ -39,6 +39,7 @@ CACHE_TTL_S = 24 * 60 * 60
 ENV_PATH = Path("/opt/trailer-search/.env")
 ISSUES_API = "https://api.github.com/repos/ekolvah/trailer-search/issues"
 GITHUB_TIMEOUT_S = 5
+MAX_BODY = 64 * 1024  # тело жалобы: пул TMDB-видео — единицы КБ
 REPORT_LABEL = "wrong-trailer"
 REPORT_LABELS = ("bug", REPORT_LABEL)
 SHOWN = ("service", "tmdb", "tmdb-season")
@@ -419,8 +420,11 @@ def build_server(
 
         def do_POST(self) -> None:
             url = urlsplit(self.path)
-            length = int(self.headers.get("Content-Length") or 0)
-            raw = self.rfile.read(length).decode("utf-8", errors="replace")
+            header = self.headers.get("Content-Length") or "0"
+            if not header.isdigit() or int(header) > MAX_BODY:
+                self._send(400, {"error": "bad request", "detail": f"Content-Length {header!r}"})
+                return
+            raw = self.rfile.read(int(header)).decode("utf-8", errors="replace")
             if url.path != "/report":
                 self._send(404, {"error": "not found", "detail": url.path})
             elif reporter is None:
@@ -521,7 +525,8 @@ def _library() -> TrailerFinder:
 
 
 def read_token(env_path: Path) -> str | None:
-    # Копия torrent_news.read_key: сервисы ставятся в chroot порознь, общего модуля у них нет.
+    # Копия torrent_news.read_key: сервисы деплоятся по одному файлу в разные каталоги chroot;
+    # одинаковость парсеров держит test_read_token_matches_torrent_news_parser.
     if not env_path.is_file():
         return None
     for line in env_path.read_text(encoding="utf-8").splitlines():

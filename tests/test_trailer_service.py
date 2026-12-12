@@ -27,6 +27,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 
+from torrent_news import read_key  # noqa: E402
 from trailer_service import (  # noqa: E402
     Found,
     GithubIssues,
@@ -44,7 +45,6 @@ from trailer_service import (  # noqa: E402
     parse_report,
     read_token,
 )
-from torrent_news import read_key  # noqa: E402
 
 PICK = TrailerAnswer("J2VS_OlUJtA", "Зверь (2026)#трейлер в русской озвучке", 0.3, "ambiguous: 2")
 NO_PICK = TrailerAnswer(None, None, 0.0, "no candidates")
