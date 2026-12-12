@@ -44,3 +44,4 @@ pr,change,task_id,start,merged_at,hours,agent_hours,lines,plan_rounds,code_round
 181,live-tests-opened-memory,issue-180,2026-12-11T05:26:11Z,2026-12-11T06:06:30Z,0.67,0.32,452,3,2,4.4088,90,3,0,1,
 183,live-tests-keep-storage,issue-182,2026-12-11T06:08:47Z,2026-12-11T15:38:32Z,9.50,0.84,463,6,1,21.5403,305,5,0,5,
 185,torrent-news-home-season-wait,issue-184,2026-12-11T16:01:16Z,2026-12-11T17:39:27Z,1.64,0.60,448,2,2,15.3242,215,5,0,4,
+188,kp-opened-cross-source,issue-187,2026-12-11T20:00:46Z,2026-12-12T05:56:37Z,9.93,,1022,3,1,25.6688,331,7,0,9,agent_hours: no reset-free active time of eba007ae-c1ea-4869-875f-ac0d6c1935d4
