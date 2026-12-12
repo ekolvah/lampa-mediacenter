@@ -540,27 +540,32 @@
     }
     result.videos = videos;
     var hasRu = list.some(function (v) { return v.iso_639_1 === 'ru'; });
-    // Русский ролик TMDB не говорит, какого он сезона, поэтому у сериала сервис спрашивают всегда.
     var movie = result.movie;
     var tv = title ? title.method === 'tv' : movie.type === 'tv';
     var params = serviceParams(movie, tv, season);
-    function finish(video, shown) {
-      lastReport = video ? { key: cardKey(movie), params: params, video_id: video.key, shown: shown, tmdb_videos: list } : null;
+    // Жалоба — на первый ролик итогового списка; shown — откуда он (по умолчанию из видео TMDB).
+    function finish(shown) {
+      var first = shownFirst((result.videos && result.videos.results) || []);
+      lastReport = first ? {
+        source: movie.source || 'tmdb', id: movie.id, params: params,
+        video_id: first.key, shown: shown || 'tmdb', tmdb_videos: list,
+      } : null;
       done();
     }
-    if (hasRu && !season) return finish(shownFirst(list), 'tmdb');
+    // Русский ролик TMDB не говорит, какого он сезона, поэтому у сериала сервис спрашивают всегда.
+    if (hasRu && !season) return finish();
 
     var date = season ? season.date : releaseDate(movie, tv);
     ruTrailer(params, season, function (video) {
       if (video) {
         result.videos = { results: putFirst(video, date, list) };
-        return finish(video, 'service');
+        return finish('service');
       }
-      if (!season) return finish(shownFirst(list), 'tmdb');
+      if (!season) return finish();
       seasonTrailer(title, movie, season, function (trailer) {
-        if (!trailer) return finish(shownFirst(list), 'tmdb');
+        if (!trailer) return finish();
         result.videos = { results: putFirst(trailer, date, list) };
-        finish(trailer, 'tmdb-season');
+        finish('tmdb-season');
       });
     });
   }
@@ -568,10 +573,6 @@
   // Последний собранный список «Трейлеры»: его первый ролик и запрос сервиса для жалобы
   // «Неверный трейлер». null — роликов нет, пункта в меню нет.
   var lastReport = null;
-
-  function cardKey(card) {
-    return (card.source || 'tmdb') + ':' + card.id;
-  }
 
   // Ролик, который Lampa покажет первым из видео TMDB: самый новый на языке tmdb_lang, а без
   // них — самый новый вообще. null — видео нет.
@@ -669,13 +670,13 @@
 
   // Жалоба «Неверный трейлер»: сервис заводит issue с пулом кандидатов в ekolvah/trailer-search
   // (spec kp-card-trailers). Итог — в Noty, неудача — ещё и в console.warn.
-  function reportTrailer(report, card) {
+  function reportTrailer(report) {
     var data = Object.assign({}, report.params, {
       video_id: report.video_id,
       shown: report.shown,
       tmdb_videos: JSON.stringify(report.tmdb_videos),
-      source: card.source || 'tmdb',
-      id: card.id,
+      source: report.source,
+      id: report.id,
     });
     var request = new Lampa.Reguest();
     request.timeout(REPORT_TIMEOUT_MS);
@@ -739,8 +740,8 @@
       e.options.unshift({ title: 'Смотреть', onSelect: function () { link.emit('watch', {}); } });
       var report = lastReport;
       var card = link.card;
-      if (report && card && report.key === cardKey(card)) {
-        e.options.push({ title: 'Неверный трейлер', onSelect: function () { reportTrailer(report, card); } });
+      if (report && card && report.source === (card.source || 'tmdb') && report.id === card.id) {
+        e.options.push({ title: 'Неверный трейлер', onSelect: function () { reportTrailer(report); } });
       }
       return;
     }

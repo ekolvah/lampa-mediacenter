@@ -92,6 +92,15 @@ class Issue:
     labels: tuple[str, ...]
 
 
+class Rejected(Exception):
+    """Жалоба не принята: пул для неё не годится (410, 409)."""
+
+    def __init__(self, status: int, error: str) -> None:
+        super().__init__(error)
+        self.status = status
+        self.error = error
+
+
 class TrackerFailed(Exception):
     """GitHub не ответил, ответил ошибкой или не тем, что ждали."""
 
@@ -326,11 +335,11 @@ class Reporter:
     def report(self, cached: CachedFinder, raw: str) -> tuple[int, dict[str, Any]]:
         try:
             report = parse_report(raw)
+            found = self._found(cached, report)
         except BadRequest as err:
             return 400, {"error": "bad request", "detail": str(err)}
-        found = self._found(cached, report)
-        if isinstance(found, tuple):
-            return found
+        except Rejected as err:
+            return err.status, {"error": err.error}
         key = report_key(report.query)
         body = issue_body(report, found, self._versions, self._now())
         try:
@@ -353,14 +362,14 @@ class Reporter:
         return (201 if created else 200), answer
 
     @staticmethod
-    def _found(cached: CachedFinder, report: Report) -> Found | tuple[int, dict[str, Any]]:
+    def _found(cached: CachedFinder, report: Report) -> Found:
         query = report.query
         if report.shown == "service":
             found = cached.cached(query)
             if found is None:
-                return 410, {"error": "pool expired"}
+                raise Rejected(410, "pool expired")
             if found.answer.video_id != report.video_id:
-                return 409, {"error": "pick changed"}
+                raise Rejected(409, "pick changed")
             return found
         # Ролик TMDB: что выбрал бы сервис, ищется сейчас (design.md, решение 1a).
         try:
@@ -512,6 +521,7 @@ def _library() -> TrailerFinder:
 
 
 def read_token(env_path: Path) -> str | None:
+    # Копия torrent_news.read_key: сервисы ставятся в chroot порознь, общего модуля у них нет.
     if not env_path.is_file():
         return None
     for line in env_path.read_text(encoding="utf-8").splitlines():
