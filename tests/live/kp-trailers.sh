@@ -4,7 +4,8 @@
 # сервиса 127.0.0.1:9118; change trailers-external-player — трейлер играет SmartTube;
 # change card-trailers-any-source — русский трейлер карточки tmdb; change kp-trailer-without-title —
 # KP-карточка без TMDB-тайтла; change kp-trailer-no-title-stable-card — её пример из старых сериалов;
-# change kp-card-trailer-first — «Трейлер» первая кнопка, нажатия считаются от неё).
+# change kp-card-trailer-first — «Трейлер» первая кнопка, нажатия считаются от неё;
+# change trailer-report-button — пункт «Неверный трейлер» в меню «…»).
 # Код выхода — итог: JS-шаг бросает исключение -> cdp.py выходит с 1, ui.py не туда -> 1,
 # trailer_plays не дождался -> 1 -> set -e.
 #
@@ -62,6 +63,14 @@ play_first_trailer() {
   trailer_plays
 }
 
+# Фокус на «Трейлер»: вправо $1 раз до «…» (у сериала tmdb перед ней видна «Подписаться»),
+# меню открыто — в нём «Неверный трейлер» (не выбирается), BACK.
+report_in_menu() {
+  python tools/ui.py --keys "DPAD_RIGHT x$1,DPAD_CENTER" --expect select
+  step report-menu
+  python tools/ui.py --keys "BACK"
+}
+
 # Карточка открыта, фокус на «Трейлер» (проверил openCard); OK — играет он (или window.__kpRuTrailer).
 play_trailer_button() {
   python tools/ui.py --keys "DPAD_CENTER"
@@ -75,6 +84,8 @@ play_trailer_button
 echo "== «Зверь»: тот же ролик через «…» -> «Смотреть» -> «Трейлеры»"
 # После возврата из SmartTube Lampa сама ставит фокус на «Трейлер»; не так — упадёт menu-focus.
 play_first_trailer
+echo "== «Зверь» (KP): в меню «…» есть «Неверный трейлер»"
+report_in_menu 4
 
 echo "== «1+1» (с imdb_id): кнопка «Трейлер» играет трейлер, «Торренты» открывают список торрентов"
 step open-card
@@ -91,6 +102,8 @@ play_trailer_button
 echo "== «Чёрный лотос» (карточка tmdb, видео TMDB только en): кнопка «Трейлер» играет русский трейлер сервиса"
 step open-card-tmdb
 play_trailer_button
+echo "== «Чёрный лотос» (tmdb): в меню «…» есть «Неверный трейлер»"
+report_in_menu 5
 
 echo "== KP без TMDB-тайтла: кнопка «Трейлер» играет русский трейлер сервиса"
 step open-card-no-title

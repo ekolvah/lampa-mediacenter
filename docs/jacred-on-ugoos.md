@@ -24,7 +24,7 @@ Jackett для этой роли не подходит: у него нет св�
 | HTTP | `http://127.0.0.1:9117` | `listenip: 127.0.0.1`, `opensync: true` |
 | Python | `/usr/bin/python3` (внутри chroot) | 3.13 из Debian 13 (`python3`, `python3-venv`, `git`) |
 | Сервис трейлеров | `/opt/trailer-search` (внутри chroot) | `trailer_service.py` + venv по [../tools/trailer-search.requirements.txt](../tools/trailer-search.requirements.txt) |
-| HTTP трейлеров | `http://127.0.0.1:9118/trailer` | только loopback |
+| HTTP трейлеров | `http://127.0.0.1:9118/trailer`, `POST /report` | только loopback; `.env` с токеном GitHub |
 | Сервис новинок | `/opt/torrent-news` (внутри chroot) | `torrent_news.py` (только stdlib) + `.env` с ключом TMDB + `state.json` (курсор и записи окна) |
 | HTTP новинок | `http://127.0.0.1:9119/news` | только loopback |
 
@@ -70,6 +70,30 @@ curl 'http://127.0.0.1:9118/trailer?title=Джентльмены&original_title=
 `season` не от 1, `series` не `0`/`1` или с `season` вместе с `series=0` — `400`. Каждый ответ несёт
 `Access-Control-Allow-Origin: *`: страница Lampa открыта с origin `http://lampa.mx`, и без
 заголовка WebView отдаёт ей статус 0 вместо ответа.
+
+### Жалоба «Неверный трейлер»
+
+Пункт «Неверный трейлер» в меню «…» карточки есть, когда у неё есть хоть один трейлер. Плагин шлёт
+`POST /report`: те же поля, что у `/trailer`, и показанный первым ролик (`video_id`, `shown` —
+`service`, `tmdb` или `tmdb-season`, `tmdb_videos`, `source`, `id`). Сервис заводит issue в
+`ekolvah/trailer-search` с метками `bug` и `wrong-trailer`. В теле issue готовый кейс golden set:
+пул кандидатов поиска, `correct: null`. Ответ `201 {"number", "url"}`; повторная жалоба на тот же
+запрос — `200` с уже открытым issue. Пул ролика сервиса берётся из кэша: если запись устарела —
+`410`, если сервис выбрал уже другой ролик — `409`. На ролик TMDB сервис ищет заново: что выбрал бы
+он сам. GitHub не ответил — `502` и ERROR в `run.log`. Метку `wrong-trailer` GitHub отбросил (её нет
+в репозитории) — issue заведён, в ответе `labels_dropped` и WARNING.
+
+Токен — `GITHUB_TOKEN=<токен>` в `/opt/trailer-search/.env`. Это fine-grained PAT с правом Issues
+(read and write) только на `ekolvah/trailer-search`, создаёт его пользователь. Без токена сервис
+стартует, но пишет WARNING, а `/report` отвечает `503`. Файл в git не попадает, кладётся с компьютера,
+затем перезапуск сервиса (раздел «Запуск»):
+
+```bash
+adb push .env /data/debian/opt/trailer-search/.env
+```
+
+Метку `wrong-trailer` в `ekolvah/trailer-search` создают один раз:
+`gh label create wrong-trailer --repo ekolvah/trailer-search`.
 
 Время открытия карточки «Зверь» (`KP.full`, замер 2026-11-16): промах кэша сервиса — ~2,8 с
 (сам поиск ~2–2,5 с, первый после загрузки ~6 с), попадание в кэш — ~0,1 с. Плагин ждёт

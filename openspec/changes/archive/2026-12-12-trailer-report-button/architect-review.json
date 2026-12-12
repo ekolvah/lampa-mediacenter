@@ -1,0 +1,47 @@
+{
+  "verdict": "approve",
+  "round": 5,
+  "reviewer": "architect-reviewer",
+  "reasoning": "Обе находки раунда 4 закрыты: первый ролик TMDB определён ключом сортировки движка (shownFirst, общий с putFirst), строка карты про description согласована с решением 1; новых находок нет.",
+  "classes": {
+    "simpler": {
+      "evidence": "design.md, решение 1a. Для TMDB-жалобы взят тот же CachedFinder.find, без нового механизма. Альтернатива «жалоба на TMDB без пула» отвергнута по Goals: кейс фикстуры описывает выбор между пулом YouTube и tmdb_videos (proposal.md, наблюдение о формате, 12 из 33 кейсов). Повторный поиск здесь не противоречит отказу от него в решении 1: ошибку сделал не сервис, и это сказано прямо. Один слот lastReport, общий для любого происхождения ролика, проще отдельных путей. Более простого дизайна, который проходит все сценарии, нет. shownFirst не новый механизм: putFirst строится на ней же, ключ сортировки один.",
+      "result": "ok"
+    },
+    "map": {
+      "evidence": "tasks.md, «Scenario → test map»: 17 сценариев, у каждого тест или живой шаг. Строка «Жалоба заводит issue» (tasks.md:79) теперь «пул целиком, с description», test_issue_body_has_golden_case проверяет description в кейсе — согласовано с решением 1 и задачей 2.1. Строка «Трейлер TMDB» (tasks.md:91) параметризована списком, где порядок TMDB не совпадает с порядком на экране.",
+      "result": "ok"
+    },
+    "red": {
+      "evidence": "Группа 1: задача 1.1 (pytest, двойники IssueTracker и ретривера, post()), задача 1.2 (node, двойник silent с post_data), задача 1.3 (check_red). Обе задачи ссылаются на таблицу целиком, поэтому новые тесты (test_report_tmdb_*, test_issue_body_tmdb_names_both, «tmdb trailer…», «tmdb season fallback…», «no menu item without trailers») входят в RED. Для двойника ретривера в 1.1 нужен режим ошибки для test_report_tmdb_search_error_files_empty_pool. Это следует из таблицы, отдельной задачи не требует.",
+      "result": "ok"
+    },
+    "platform": {
+      "evidence": "Формат фикстуры наблюдён через gh api 2026-12-12 (proposal.md:25-30); ветки trailers() — plugins/kp-reactions-fix.js:531-556; срок поиска 8 с — tools/trailer_service.py:211. Порядок показа «Трейлеры» (tmdb_lang, затем самый новый published_at) — тот, на который уже опирается putFirst (plugins/kp-reactions-fix.js:566-577); решение 7 и требование spec kp-card-trailers теперь берут video_id через чистую shownFirst(list) с тем же ключом, results[0] отклонён с причиной. Остальные опоры — как в раунде 3.",
+      "result": "ok"
+    },
+    "replaced": {
+      "evidence": "Сравнение с раундом 3. Проверки 409/410 теперь сужены до shown=service (spec, сценарии «Ответа нет в кэше» и «Жалоба на другой ролик»; решение 1a). Причина названа: для TMDB пула сервиса нет по построению. Новая валидация (shown из списка, tmdb_videos — JSON-список) добавляет 400, ничего не снимает. Строка URL → $.param и перевод askService (задача 3.2) не изменились. Других снятых проверок нет.",
+      "result": "ok"
+    },
+    "catcher": {
+      "evidence": "Пути раунда 3 без изменений (502, 503, 410, 409, labels_dropped). Сбой поиска при TMDB-жалобе: решение 1a теперь называет SearchFailed (tools/trailer_service.py:198) → WARNING, issue с причиной в теле, 201 (test_report_tmdb_search_error_files_empty_pool). Неверный первый ролик TMDB больше не молчаливый путь: его закрывает shownFirst и параметризованный JS-тест. Таймаут 25 с ловится тестом отказа «таймаут».",
+      "result": "ok"
+    },
+    "length": {
+      "evidence": "specs/kp-card-trailers/spec.md. В требование добавлен перечень источников и полей (~45 слов). Три JS-теста проверяют поля для service, tmdb и tmdb-season, «no menu item without trailers» проверяет условие «хотя бы один ролик». specs/trailer-search-service/spec.md. В требование добавлены shown, tmdb_videos и предложения для TMDB (~55 слов). Их проверяют test_report_tmdb_searches_and_files, test_issue_body_tmdb_names_both («назвать ролик TMDB … и ролик, который выбрал бы сервис»), test_issue_body_has_golden_case (tmdb_videos в кейсе) и test_report_bad_body_400 (shown, tmdb_videos). Новые сценарии (~20, ~25 слов) тесты проверяют целиком. Предложений без теста нет. Заголовок с «(TMDB)» есть только в design.md, в spec его нет. Это допустимо. Уточнение в требовании kp-card-trailers про video_id (~15 слов) целиком утверждает параметризация теста «tmdb trailer sends shown=tmdb…».",
+      "result": "ok"
+    },
+    "bespoke": {
+      "evidence": "Standard approach с раунда 1 не изменился: GitHub REST «Create an issue», fine-grained PAT, Lampa.Reguest().silent с post_data, событие full/options. Довод «готового плагина жалоб нет» убедителен. Расширение не добавляет ни скриптов, ни CI-проверок. serviceParams() — извлечение уже существующей логики ruTrailer, общий xhrReason() — то же самое.",
+      "result": "ok"
+    }
+  },
+  "scenario_coverage": [
+    {
+      "capability": "kp-card-trailers",
+      "scenario": "Пункт в меню на приставке",
+      "reason": "Совпадение e.link.card с result.movie по source/id для KP- и TMDB-карточки и реальное событие options видно только в живой Lampa. В tasks.md, в карте сценариев, ему соответствует live tests/live/kp-trailers/report-menu.js (задачи 3.2 и 6.3); design.md, решение 7, последний абзац."
+    }
+  ]
+}

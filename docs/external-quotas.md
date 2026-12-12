@@ -74,6 +74,10 @@
 - `yt-dlp` (трейлеры): YouTube ограничивает гостевые сессии ~300 видео в час, сверх — «This
   content isn't available, try again later»
   ([вики yt-dlp, раздел YouTube](https://github.com/yt-dlp/yt-dlp/wiki/Extractors)).
+- GitHub REST (жалоба «Неверный трейлер» сервиса трейлеров): 2 запроса на жалобу (список открытых
+  issue с меткой `wrong-trailer` и создание issue); лимит PAT — 5000 запросов в час
+  ([rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)).
+  Исчерпание — `502` на `/report`, Noty «Жалоба не отправлена: …» и ERROR в `run.log`.
 - `429` TMDB у сервиса новинок — [спека torrent-news-service](../openspec/specs/torrent-news-service/spec.md);
   ~40 запросов/с и ~100 поисков на старт —
   [design torrent-news-row](../openspec/changes/archive/2026-12-05-torrent-news-row/design.md).

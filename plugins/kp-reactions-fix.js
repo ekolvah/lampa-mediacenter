@@ -14,7 +14,8 @@
   // чей последний вышедший сезон N ≥ 2, первым ставится трейлер сезона N: от сервиса,
   // иначе из видео сезона в TMDB. Русский трейлер и трейлер сезона получают и карточки источников
   // tmdb и cub: обёртка их full, тайтл — id карточки, видео и реакции даёт сам источник. Кнопка
-  // «Трейлер» в строке кнопок карточки запускает первый ролик этого списка.
+  // «Трейлер» в строке кнопок карточки запускает первый ролик этого списка, пункт «Неверный
+  // трейлер» в меню «…» шлёт на него жалобу сервису (issue в ekolvah/trailer-search).
   //
   // Источник KP. Главную KP строит плагин (KP.main kp_source не зовётся): ряды «Сейчас смотрят
   // фильмы/сериалы», «Новинки на торрентах», за ними рекомендации, при прокрутке — ряды новинок порциями по 5 («Топ
@@ -85,6 +86,10 @@
   var JACRED_TIMEOUT_MS = 5000;
   // Больше срока поиска в сервисе (8 с): при зависшем YouTube успевает прийти его 502.
   var TRAILER_TIMEOUT_MS = 10000;
+  // Жалоба «Неверный трейлер» (spec kp-card-trailers): для ролика TMDB сервис ищет заново (8 с),
+  // затем два запроса к GitHub по 5 с.
+  var TRAILER_REPORT = 'http://127.0.0.1:9118/report';
+  var REPORT_TIMEOUT_MS = 25000;
   // Срок поиска Кинопоиска: kp_source.js ждёт 20 с и ещё 20 с повтора через прокси, после
   // KP.clear() не отвечает вовсе (design.md kp-opened-cross-source, решение 1).
   var KP_SEARCH_TIMEOUT_MS = 45000;
@@ -535,23 +540,47 @@
     }
     result.videos = videos;
     var hasRu = list.some(function (v) { return v.iso_639_1 === 'ru'; });
-    // Русский ролик TMDB не говорит, какого он сезона, поэтому у сериала сервис спрашивают всегда.
-    if (hasRu && !season) return done();
-
     var movie = result.movie;
     var tv = title ? title.method === 'tv' : movie.type === 'tv';
+    var params = serviceParams(movie, tv, season);
+    // Жалоба — на первый ролик итогового списка; shown — откуда он (по умолчанию из видео TMDB).
+    function finish(shown) {
+      var first = shownFirst((result.videos && result.videos.results) || []);
+      lastReport = first ? {
+        source: movie.source || 'tmdb', id: movie.id, params: params,
+        video_id: first.key, shown: shown || 'tmdb', tmdb_videos: list,
+      } : null;
+      done();
+    }
+    // Русский ролик TMDB не говорит, какого он сезона, поэтому у сериала сервис спрашивают всегда.
+    if (hasRu && !season) return finish();
+
     var date = season ? season.date : releaseDate(movie, tv);
-    ruTrailer(movie, tv, season, function (video) {
+    ruTrailer(params, season, function (video) {
       if (video) {
         result.videos = { results: putFirst(video, date, list) };
-        return done();
+        return finish('service');
       }
-      if (!season) return done();
+      if (!season) return finish();
       seasonTrailer(title, movie, season, function (trailer) {
-        if (trailer) result.videos = { results: putFirst(trailer, date, list) };
-        done();
+        if (!trailer) return finish();
+        result.videos = { results: putFirst(trailer, date, list) };
+        finish('tmdb-season');
       });
     });
+  }
+
+  // Последний собранный список «Трейлеры»: его первый ролик и запрос сервиса для жалобы
+  // «Неверный трейлер». null — роликов нет, пункта в меню нет.
+  var lastReport = null;
+
+  // Ролик, который Lampa покажет первым из видео TMDB: самый новый на языке tmdb_lang, а без
+  // них — самый новый вообще. null — видео нет.
+  function shownFirst(list) {
+    var lang = Lampa.Storage.field('tmdb_lang');
+    var own = list.filter(function (v) { return v.iso_639_1 === lang; });
+    var group = own.length ? own : list;
+    return newest(group) || group[0] || null;
   }
 
   function time(video) {
@@ -596,22 +625,36 @@
     });
   }
 
-  // Русский трейлер с YouTube от сервиса трейлеров на приставке (tools/trailer_service.py),
-  // в форме видео TMDB; season — трейлер этого сезона, tv — тип карточки (series=1|0), чтобы
-  // сериалу не достался трейлер одноимённого фильма. cb(null) — ролика нет, причина уже в
-  // console.warn.
-  function ruTrailer(movie, tv, season, cb) {
-    var name = cardName(movie);
+  // Запрос сервиса трейлеров: те же поля у GET /trailer и у жалобы POST /report. season —
+  // трейлер этого сезона, tv — тип карточки (series=1|0), чтобы сериалу не достался трейлер
+  // одноимённого фильма.
+  function serviceParams(movie, tv, season) {
+    var params = { title: cardName(movie) };
     var original = originalName(movie);
     var year = releaseDate(movie, tv).slice(0, 4);
-    var url = TRAILER_SERVICE + '?title=' + encodeURIComponent(name);
-    if (original) url += '&original_title=' + encodeURIComponent(original);
-    if (year) url += '&year=' + year;
-    if (season) url += '&season=' + season.number;
-    url += '&series=' + (tv ? 1 : 0);
+    if (original) params.original_title = original;
+    if (year) params.year = year;
+    if (season) params.season = season.number;
+    params.series = tv ? 1 : 0;
+    return params;
+  }
+
+  // Причина неудачного запроса к сервису: HTTP-статус, statusText и error: detail из ответа.
+  function xhrReason(xhr) {
+    var body = xhr.responseJSON || {};
+    var detail = [body.error, body.detail].filter(Boolean).join(': ');
+    return ['HTTP ' + xhr.status, xhr.statusText, detail].filter(Boolean).join(' ');
+  }
+
+  // Русский трейлер с YouTube от сервиса трейлеров на приставке (tools/trailer_service.py),
+  // в форме видео TMDB. cb(null) — ролика нет, причина уже в console.warn.
+  function ruTrailer(params, season, cb) {
+    var url = TRAILER_SERVICE + '?' + Object.keys(params).map(function (key) {
+      return key + '=' + encodeURIComponent(params[key]);
+    }).join('&');
 
     function fail(reason) {
-      console.warn('kp-reactions-fix: no russian trailer', name, year, season ? 'season ' + season.number : '', reason);
+      console.warn('kp-reactions-fix: no russian trailer', params.title, params.year || '', season ? 'season ' + season.number : '', reason);
       cb(null);
     }
 
@@ -621,10 +664,29 @@
       if (!found || !found.video_id) return fail((found && found.reason) || 'empty answer');
       cb({ site: 'YouTube', key: found.video_id, name: found.title, type: 'Trailer' });
     }, function (xhr) {
-      var body = xhr.responseJSON || {};
-      var detail = [body.error, body.detail].filter(Boolean).join(': ');
-      fail(['HTTP ' + xhr.status, xhr.statusText, detail].filter(Boolean).join(' '));
+      fail(xhrReason(xhr));
     });
+  }
+
+  // Жалоба «Неверный трейлер»: сервис заводит issue с пулом кандидатов в ekolvah/trailer-search
+  // (spec kp-card-trailers). Итог — в Noty, неудача — ещё и в console.warn.
+  function reportTrailer(report) {
+    var data = Object.assign({}, report.params, {
+      video_id: report.video_id,
+      shown: report.shown,
+      tmdb_videos: JSON.stringify(report.tmdb_videos),
+      source: report.source,
+      id: report.id,
+    });
+    var request = new Lampa.Reguest();
+    request.timeout(REPORT_TIMEOUT_MS);
+    request.silent(TRAILER_REPORT, function (issue) {
+      Lampa.Noty.show('Жалоба: issue #' + issue.number + (issue.labels_dropped ? ' без метки' : ''));
+    }, function (xhr) {
+      var reason = xhrReason(xhr);
+      console.warn('kp-reactions-fix: trailer report failed', report.params.title, reason);
+      Lampa.Noty.show('Жалоба не отправлена: ' + reason);
+    }, data);
   }
 
   function cardButton(cls, sprite, text, onEnter) {
@@ -675,7 +737,13 @@
   function onFull(e) {
     if (e.type === 'options') {
       var link = e.link;
-      return e.options.unshift({ title: 'Смотреть', onSelect: function () { link.emit('watch', {}); } });
+      e.options.unshift({ title: 'Смотреть', onSelect: function () { link.emit('watch', {}); } });
+      var report = lastReport;
+      var card = link.card;
+      if (report && card && report.source === (card.source || 'tmdb') && report.id === card.id) {
+        e.options.push({ title: 'Неверный трейлер', onSelect: function () { reportTrailer(report); } });
+      }
+      return;
     }
     if (e.type !== 'complite') return;
     var movie = (e.data && e.data.movie) || {};
