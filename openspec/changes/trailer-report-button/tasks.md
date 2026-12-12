@@ -30,7 +30,7 @@
 
 ## 3. Плагин: пункт «Неверный трейлер»
 
-- [ ] 3.1 `serviceParams()`; `ruTrailer` строит URL через `$.param(serviceParams(…))`; `trailers()`
+- [x] 3.1 `serviceParams()`; `ruTrailer` строит URL через `$.param(serviceParams(…))`; `trailers()`
   ведёт `lastReport` для любого первого ролика (`shown`, `tmdb_videos`); пункт на `options` по `e.link.card`; `reportTrailer()` с `Noty`, `console.warn`
   и общим `xhrReason()` (design.md, решения 2 и 7). Проверка: `node --test tests/js/kp-reactions-fix.test.js`;
   коммит группы.
