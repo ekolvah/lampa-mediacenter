@@ -42,7 +42,7 @@
 
 ## 4. Доки
 
-- [ ] 4.1 `docs/jacred-on-ugoos.md`, «Сервис трейлеров»: `POST /report`, `GITHUB_TOKEN=<токен>` в
+- [x] 4.1 `docs/jacred-on-ugoos.md`, «Сервис трейлеров»: `POST /report`, `GITHUB_TOKEN=<токен>` в
   `/opt/trailer-search/.env` (fine-grained PAT, Issues read/write только на `ekolvah/trailer-search`,
   создаёт пользователь), `adb push` `.env`, метка `wrong-trailer`, 503 без токена.
   `docs/external-quotas.md`: GitHub REST — 2 запроса на жалобу, лимит 5000/ч для PAT. Проверка:
