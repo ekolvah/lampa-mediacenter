@@ -937,3 +937,37 @@ def test_report_non_ascii_digit_length_is_400(service: Service) -> None:
     resp = conn.getresponse()
     assert resp.status == 400
     conn.close()
+
+
+class SlowGithub:
+    """GitHub Issues в памяти: список отвечает с задержкой, чтобы две жалобы перекрылись."""
+
+    def __init__(self) -> None:
+        self.issues: list[dict[str, Any]] = []
+        self.posts = 0
+
+    def __call__(self, req: urllib.request.Request, timeout: float) -> FakeResponse:
+        if req.get_method() == "GET":
+            listed = list(self.issues)
+            threading.Event().wait(0.2)
+            return FakeResponse(json.dumps(listed).encode())
+        self.posts += 1
+        assert isinstance(req.data, bytes)
+        issue = created(self.posts, LABELS) | {"body": json.loads(req.data)["body"]}
+        self.issues.append(issue)
+        return FakeResponse(json.dumps(issue).encode())
+
+
+def test_github_parallel_reports_file_one_issue() -> None:
+    # Двойное нажатие или повтор по таймауту плагина: две жалобы с одним ключом одновременно.
+    github = SlowGithub()
+    tracker = GithubIssues("<токен>", github)
+    threads = [
+        threading.Thread(target=tracker.find_or_create, args=(BEAST_KEY, "t", "b", ("bug",)))
+        for _ in range(2)
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert github.posts == 1
