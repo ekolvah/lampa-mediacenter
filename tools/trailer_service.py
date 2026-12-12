@@ -46,6 +46,36 @@ class TrailerAnswer:
     reason: str
 
 
+@dataclass(frozen=True)
+class Found:
+    answer: TrailerAnswer
+    candidates: tuple[dict[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
+class Issue:
+    number: int
+    url: str
+    labels: tuple[str, ...]
+
+
+class TrackerFailed(Exception):
+    pass
+
+
+class GithubIssues:
+    def __init__(self, *_args: Any) -> None:
+        raise NotImplementedError
+
+
+def parse_report(raw: str) -> Any:
+    raise NotImplementedError
+
+
+def issue_body(*_args: Any) -> str:
+    raise NotImplementedError
+
+
 class SearchFailed(Exception):
     """Поиск на YouTube не удался — это не «ролик не найден»."""
 
@@ -110,7 +140,7 @@ class CachedFinder:
 
 
 def build_server(
-    finder: TrailerFinder, clock: Callable[[], float], port: int = PORT
+    finder: TrailerFinder, clock: Callable[[], float], port: int = PORT, **_new: Any
 ) -> ThreadingHTTPServer:
     cached = CachedFinder(finder, clock, CACHE_TTL_S)
 

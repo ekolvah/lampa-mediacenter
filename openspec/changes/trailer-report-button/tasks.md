@@ -5,12 +5,12 @@
 
 ## 1. RED
 
-- [ ] 1.1 `tests/test_trailer_service.py`: двойник `IssueTracker` в памяти (заведённые issue, открытые,
+- [x] 1.1 `tests/test_trailer_service.py`: двойник `IssueTracker` в памяти (заведённые issue, открытые,
   режим отказа), двойник ретривера с пулом, `post()` рядом с `get()` (тот же разбор `HTTPError`).
   Тесты сервиса по таблице «Scenario → test map».
-- [ ] 1.2 `tests/js/kp-reactions-fix.test.js`: двойник `Lampa.Reguest().silent` принимает `post_data`
+- [x] 1.2 `tests/js/kp-reactions-fix.test.js`: двойник `Lampa.Reguest().silent` принимает `post_data`
   и пишет его в `calls`. Тесты пункта по таблице.
-- [ ] 1.3 `agent-process check_red tests/test_trailer_service.py tests/test_plugin_js.py::test_plugin_js`,
+- [x] 1.3 `agent-process check_red tests/test_trailer_service.py tests/test_plugin_js.py::test_plugin_js`,
   коммит RED.
 
 ## 2. Сервис: пул и жалоба

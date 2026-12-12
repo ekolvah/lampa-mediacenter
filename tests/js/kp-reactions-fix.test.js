@@ -75,7 +75,7 @@ const plain = (x) => JSON.parse(JSON.stringify(x));
 // query, 'never' — ответа нет; kpdefer — ответ в calls.late. Убрать источник — drop: ['Api.sources.KP'].
 function load(over) {
   const opts = Object.assign({ genres: GENRES, movie: MOVIE, find: FOUND_MOVIE, search: NO_RESULTS, videos: VIDEOS, reactions: REACTIONS, tv: ONE_SEASON, season: NO_RESULTS, parts: HOME, pages: () => NO_RESULTS, active: null, today: TODAY, jacred: 1, news: { stale: null, results: [], seasons: [] }, open: true, history: [], appready: false, scan: [], recs: [], defer: false, drop: [], bookmarks: [], sync: true, kpsearch: [] }, over);
-  const calls = { get: [], tv: [], videos: [], reactions: [], service: [], jacred: [], news: [], warn: [], error: [], noty: [], list: [], done: [], listeners: {}, shown: [], timers: [], late: [], sets: [], routes: [], toggles: [], removes: [], visible: [], styles: [], kpsearch: [], sync: opts.sync, mains: 0 };
+  const calls = { get: [], tv: [], videos: [], reactions: [], service: [], report: [], jacred: [], news: [], warn: [], error: [], noty: [], list: [], done: [], listeners: {}, shown: [], timers: [], late: [], sets: [], routes: [], toggles: [], removes: [], visible: [], styles: [], kpsearch: [], sync: opts.sync, mains: 0 };
   calls.fire = () => calls.timers.splice(0).forEach((t) => t.fn());
   calls.fireMs = (ms) => calls.timers.filter((t) => t.ms === ms).forEach((t) => {
     calls.timers.splice(calls.timers.indexOf(t), 1);
@@ -83,7 +83,13 @@ function load(over) {
   });
   function Reguest() { this.ms = null; }
   Reguest.prototype.timeout = function (ms) { this.ms = ms; };
-  Reguest.prototype.silent = function (url, ok, err) {
+  Reguest.prototype.silent = function (url, ok, err, post) {
+    if (url === REPORT_URL) {
+      calls.report.push({ url, timeout: this.ms, data: plain(post) });
+      const r = opts.report;
+      if (r === 'never') return;
+      return r && typeof r.status === 'number' ? err(r) : ok(r);
+    }
     if (url.startsWith('http://127.0.0.1:9119/')) {
       calls.news.push({ url, timeout: this.ms });
       const n = opts.news;
@@ -929,6 +935,87 @@ test('watch item first in options, emits watch', () => {
   assert.deepStrictEqual(emitted, []);
   options[0].onSelect();
   assert.deepStrictEqual(plain(emitted), [['watch', {}]]);
+});
+
+// ---- Пункт «Неверный трейлер» (spec kp-card-trailers, «Пункт „Неверный трейлер“») ----
+
+const REPORT_URL = 'http://127.0.0.1:9118/report';
+const KP_BEAST = Object.assign({}, BEAST, { id: 5512124, source: 'KP' });
+const KP_GENT = Object.assign({}, GENTLEMEN, { id: 1435343, source: 'KP' });
+const ISSUE = { number: 42, url: 'https://github.com/ekolvah/trailer-search/issues/42' };
+
+// Меню «…» открытой карточки card ({source, id}); возвращает пункты меню по названию.
+function menu(c, card) {
+  const options = [];
+  c.listeners.full({ type: 'options', options, link: { card, emit() {} } });
+  return options;
+}
+const reportItem = (options) => options.find((o) => o.title === 'Неверный трейлер');
+
+test('trailer report: sends query and card, shows issue number', () => {
+  const answers = [[201, ISSUE, 'issue #42'], [200, ISSUE, 'issue #42'], [201, Object.assign({ labels_dropped: true }, ISSUE), 'без метки']];
+  for (const [status, report, needle] of answers) {
+    const c = load({ ...BEAST_CARD, movie: KP_BEAST, videos: EN_VIDEOS, service: PICK, report });
+    const options = menu(c, { source: 'KP', id: 5512124 });
+    assert.deepStrictEqual(options.map((o) => o.title), ['Смотреть', 'Неверный трейлер'], status);
+    reportItem(options).onSelect();
+    const [sent] = c.report;
+    assert.strictEqual(sent.timeout, 25000);
+    const { tmdb_videos: videos, ...fields } = sent.data;
+    assert.deepStrictEqual(fields, { title: 'Зверь', original_title: 'The Beast', year: '2026', series: 0, video_id: 'J2VS_OlUJtA', shown: 'service', source: 'KP', id: 5512124 });
+    assert.deepStrictEqual(JSON.parse(videos), EN_VIDEOS.results);
+    assert.strictEqual(c.noty.length, 1);
+    assert.ok(c.noty[0].includes('#42') && c.noty[0].includes(needle), c.noty[0]);
+    assert.strictEqual(c.warn.length, 0, JSON.stringify(c.warn));
+  }
+});
+
+test('trailer report: tmdb trailer sends shown=tmdb and tmdb_videos', () => {
+  // Первым в ответе TMDB — старый ru-ролик, а Lampa покажет первым самый новый на языке tmdb_lang.
+  const videos = { results: [
+    { key: 'ru-old', site: 'YouTube', type: 'Trailer', iso_639_1: 'ru', name: 'Зверь — тизер', published_at: '2026-03-01T10:00:00.000Z' },
+    { key: 'en-new', site: 'YouTube', type: 'Trailer', iso_639_1: 'en', name: 'The Beast | Trailer', published_at: '2026-10-01T10:00:00.000Z' },
+    { key: 'ru-new', site: 'YouTube', type: 'Trailer', iso_639_1: 'ru', name: 'Зверь — трейлер', published_at: '2026-09-01T10:00:00.000Z' },
+  ] };
+  const c = load({ ...BEAST_CARD, movie: KP_BEAST, videos, report: ISSUE });
+  assert.deepStrictEqual(c.service, []);
+  reportItem(menu(c, { source: 'KP', id: 5512124 })).onSelect();
+  const { data } = c.report[0];
+  assert.strictEqual(data.video_id, 'ru-new');
+  assert.strictEqual(data.shown, 'tmdb');
+  assert.strictEqual(data.title, 'Зверь');
+  assert.deepStrictEqual(JSON.parse(data.tmdb_videos), videos.results);
+});
+
+test('trailer report: tmdb season fallback sends shown=tmdb-season', () => {
+  const c = load({ ...GENT_CARD, movie: KP_GENT, service: GENT_FALLBACK, season: SEASON2, report: ISSUE });
+  reportItem(menu(c, { source: 'KP', id: 1435343 })).onSelect();
+  const { tmdb_videos: videos, ...fields } = c.report[0].data;
+  assert.deepStrictEqual(fields, { title: 'Джентльмены', original_title: 'The Gentlemen', year: '2024', season: 2, series: 1, video_id: 's2-trailer', shown: 'tmdb-season', source: 'KP', id: 1435343 });
+  assert.deepStrictEqual(JSON.parse(videos), GENT_VIDEOS.results);
+});
+
+test('trailer report: no menu item without trailers', () => {
+  const empty = load({ ...BEAST_CARD, movie: KP_BEAST, videos: NO_RESULTS, service: NO_PICK });
+  assert.deepStrictEqual(menu(empty, { source: 'KP', id: 5512124 }).map((o) => o.title), ['Смотреть']);
+  // Меню другой карточки: последняя жалоба относится не к ней.
+  const other = load({ ...BEAST_CARD, movie: KP_BEAST, videos: EN_VIDEOS, service: PICK });
+  assert.strictEqual(reportItem(menu(other, { source: 'tmdb', id: 5512124 })), undefined);
+  assert.deepStrictEqual(other.report, []);
+});
+
+test('trailer report: failure shows reason and warns', () => {
+  const failures = [
+    [{ status: 502, statusText: 'error', responseJSON: { error: 'tracker failed', detail: 'HTTP 500 from GitHub' } }, 'HTTP 502'],
+    [{ status: 0, statusText: 'timeout' }, 'timeout'],
+  ];
+  for (const [report, needle] of failures) {
+    const c = load({ ...BEAST_CARD, movie: KP_BEAST, videos: EN_VIDEOS, service: PICK, report });
+    reportItem(menu(c, { source: 'KP', id: 5512124 })).onSelect();
+    assert.strictEqual(c.noty.length, 1, needle);
+    assert.ok(c.noty[0].startsWith('Жалоба не отправлена: ') && c.noty[0].includes(needle), c.noty[0]);
+    assert.ok(warnedWith(c, 'trailer report failed', 'Зверь', needle), JSON.stringify(c.warn));
+  }
 });
 
 test('no play button, warning', () => {
