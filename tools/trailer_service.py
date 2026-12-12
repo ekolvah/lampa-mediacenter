@@ -31,7 +31,7 @@ from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Protocol
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 HOST = "127.0.0.1"
 PORT = 9118
@@ -243,7 +243,9 @@ class GithubIssues:
     def find_or_create(
         self, key: str, title: str, body: str, labels: tuple[str, ...]
     ) -> tuple[Issue, bool]:
-        marker = f"<!-- trailer-report: {key} -->"
+        # Ключ закодирован: «-->» из названия не закроет комментарий раньше времени.
+        marker = f"<!-- trailer-report: {quote(key)} -->"
+        # Только первые 100 открытых жалоб: больше их не копится, разбор идёт по мере прихода.
         listed = self._call(f"{ISSUES_API}?labels={REPORT_LABEL}&state=open&per_page=100")
         if not isinstance(listed, list):
             raise TrackerFailed(f"issue list is not a list: {str(listed)[:200]}")
@@ -421,7 +423,7 @@ def build_server(
         def do_POST(self) -> None:
             url = urlsplit(self.path)
             header = self.headers.get("Content-Length") or "0"
-            if not header.isdigit() or int(header) > MAX_BODY:
+            if not (header.isascii() and header.isdigit()) or int(header) > MAX_BODY:
                 self._send(400, {"error": "bad request", "detail": f"Content-Length {header!r}"})
                 return
             raw = self.rfile.read(int(header)).decode("utf-8", errors="replace")

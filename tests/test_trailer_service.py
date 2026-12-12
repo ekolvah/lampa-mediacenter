@@ -922,7 +922,9 @@ def test_github_marker_survives_comment_end_in_title() -> None:
         "a-->b", "t", "b", ("bug", "wrong-trailer")
     )
     assert (issue.number, was_created) == (8, True)
-    assert "<!-- trailer-report: a--%3Eb -->" in json.loads(urlopen.requests[1].data)["body"]
+    sent = urlopen.requests[1].data
+    assert isinstance(sent, bytes)
+    assert "<!-- trailer-report: a--%3Eb -->" in json.loads(sent)["body"]
 
 
 @pytest.mark.parametrize("service", [[PICK]], indirect=True)
