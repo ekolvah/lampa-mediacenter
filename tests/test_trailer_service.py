@@ -803,7 +803,7 @@ class FakeUrlopen:
         return FakeResponse(answer if isinstance(answer, bytes) else json.dumps(answer).encode())
 
 
-MARKER = f"<!-- trailer-report: {BEAST_KEY} -->"
+MARKER = f"<!-- trailer-report: {urllib.parse.quote(BEAST_KEY)} -->"
 LABELS = [{"name": "bug"}, {"name": "wrong-trailer"}]
 
 
@@ -911,3 +911,27 @@ def test_read_token_matches_torrent_news_parser(tmp_path: Path, text: str) -> No
     token = read_token(env)
     env.write_text(text.format(name="TMDB_API_KEY"), encoding="utf-8")
     assert token == read_key(env)
+
+
+def test_github_marker_survives_comment_end_in_title() -> None:
+    # «-->» в названии закрыл бы HTML-комментарий маркера: ключ в маркере кодируется, и чужой
+    # текст «<!-- trailer-report: a-->» за маркер не сходит.
+    forged = {"number": 7, "body": "<!-- trailer-report: a-->", "labels": LABELS}
+    urlopen = FakeUrlopen([forged], created(8, LABELS))
+    issue, was_created = GithubIssues("<токен>", urlopen).find_or_create(
+        "a-->b", "t", "b", ("bug", "wrong-trailer")
+    )
+    assert (issue.number, was_created) == (8, True)
+    assert "<!-- trailer-report: a--%3Eb -->" in json.loads(urlopen.requests[1].data)["body"]
+
+
+@pytest.mark.parametrize("service", [[PICK]], indirect=True)
+def test_report_non_ascii_digit_length_is_400(service: Service) -> None:
+    host, port = urllib.parse.urlsplit(service.base).netloc.split(":")
+    conn = http.client.HTTPConnection(host, int(port), timeout=5)
+    conn.putrequest("POST", "/report")
+    conn.putheader("Content-Length", "\u00b2".encode("latin-1"))
+    conn.endheaders()
+    resp = conn.getresponse()
+    assert resp.status == 400
+    conn.close()
