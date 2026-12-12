@@ -239,8 +239,17 @@ class GithubIssues:
     def __init__(self, token: str, urlopen: Callable[..., Any] = urllib.request.urlopen) -> None:
         self._token = token
         self._urlopen = urlopen
+        # «Поиск, затем создание» не атомарно, а сервер многопоточный: две одновременные
+        # жалобы с одним ключом завели бы два issue.
+        self._lock = threading.Lock()
 
     def find_or_create(
+        self, key: str, title: str, body: str, labels: tuple[str, ...]
+    ) -> tuple[Issue, bool]:
+        with self._lock:
+            return self._find_or_create(key, title, body, labels)
+
+    def _find_or_create(
         self, key: str, title: str, body: str, labels: tuple[str, ...]
     ) -> tuple[Issue, bool]:
         # Ключ закодирован: «-->» из названия не закроет комментарий раньше времени.

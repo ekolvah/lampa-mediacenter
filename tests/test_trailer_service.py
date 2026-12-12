@@ -947,6 +947,7 @@ class SlowGithub:
         self.posts = 0
 
     def __call__(self, req: urllib.request.Request, timeout: float) -> FakeResponse:
+        assert timeout == 5
         if req.get_method() == "GET":
             listed = list(self.issues)
             threading.Event().wait(0.2)
