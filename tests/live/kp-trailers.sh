@@ -63,9 +63,10 @@ play_first_trailer() {
   trailer_plays
 }
 
-# Фокус на «Трейлер»: вправо до «…», меню открыто — в нём «Неверный трейлер» (не выбирается), BACK.
+# Фокус на «Трейлер»: вправо $1 раз до «…» (у сериала tmdb перед ней видна «Подписаться»),
+# меню открыто — в нём «Неверный трейлер» (не выбирается), BACK.
 report_in_menu() {
-  python tools/ui.py --keys "DPAD_RIGHT x4,DPAD_CENTER" --expect select
+  python tools/ui.py --keys "DPAD_RIGHT x$1,DPAD_CENTER" --expect select
   step report-menu
   python tools/ui.py --keys "BACK"
 }
@@ -84,7 +85,7 @@ echo "== «Зверь»: тот же ролик через «…» -> «Смот
 # После возврата из SmartTube Lampa сама ставит фокус на «Трейлер»; не так — упадёт menu-focus.
 play_first_trailer
 echo "== «Зверь» (KP): в меню «…» есть «Неверный трейлер»"
-report_in_menu
+report_in_menu 4
 
 echo "== «1+1» (с imdb_id): кнопка «Трейлер» играет трейлер, «Торренты» открывают список торрентов"
 step open-card
@@ -102,7 +103,7 @@ echo "== «Чёрный лотос» (карточка tmdb, видео TMDB т�
 step open-card-tmdb
 play_trailer_button
 echo "== «Чёрный лотос» (tmdb): в меню «…» есть «Неверный трейлер»"
-report_in_menu
+report_in_menu 5
 
 echo "== KP без TMDB-тайтла: кнопка «Трейлер» играет русский трейлер сервиса"
 step open-card-no-title
