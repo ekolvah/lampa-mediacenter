@@ -42,7 +42,9 @@ from trailer_service import (  # noqa: E402
     issue_body,
     main,
     parse_report,
+    read_token,
 )
+from torrent_news import read_key  # noqa: E402
 
 PICK = TrailerAnswer("J2VS_OlUJtA", "Зверь (2026)#трейлер в русской озвучке", 0.3, "ambiguous: 2")
 NO_PICK = TrailerAnswer(None, None, 0.0, "no candidates")
@@ -879,3 +881,33 @@ def test_github_issues_maps_bad_create_answer(answer: Any) -> None:
         GithubIssues("<токен>", FakeUrlopen([], answer)).find_or_create(
             BEAST_KEY, "t", "b", ("bug",)
         )
+
+
+@pytest.mark.parametrize("length", ["abc", "-1", str(64 * 1024 + 1)])
+@pytest.mark.parametrize("service", [[PICK]], indirect=True)
+def test_report_bad_length_is_400(service: Service, length: str) -> None:
+    # Content-Length не число, отрицательный или больше лимита: ответ 400, а не оборванное
+    # соединение с трейсбеком в потоке обработчика (§IV).
+    host, port = urllib.parse.urlsplit(service.base).netloc.split(":")
+    conn = http.client.HTTPConnection(host, int(port), timeout=5)
+    conn.putrequest("POST", "/report")
+    conn.putheader("Content-Length", length)
+    conn.endheaders()
+    resp = conn.getresponse()
+    assert resp.status == 400
+    assert json.loads(resp.read())["error"] == "bad request"
+    conn.close()
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["", "OTHER=1\n", "{name}=\n", "  {name} = v1 \n", "# c\n{name}=a=b\n{name}=second\n"],
+)
+def test_read_token_matches_torrent_news_parser(tmp_path: Path, text: str) -> None:
+    # read_token — копия torrent_news.read_key (сервисы деплоятся по одному файлу в разные
+    # каталоги chroot): тест держит два парсера .env одинаковыми.
+    env = tmp_path / ".env"
+    env.write_text(text.format(name="GITHUB_TOKEN"), encoding="utf-8")
+    token = read_token(env)
+    env.write_text(text.format(name="TMDB_API_KEY"), encoding="utf-8")
+    assert token == read_key(env)
