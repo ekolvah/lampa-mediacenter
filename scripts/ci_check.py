@@ -85,11 +85,6 @@ _REDACT_PATTERNS: tuple[re.Pattern[str], ...] = (
 )
 
 
-def _run(cmd: list[str]) -> None:
-    if subprocess.run(cmd).returncode != 0:
-        sys.exit(1)
-
-
 def _git_files(*options: str) -> list[str]:
     """Пути от git в бинарном режиме: `-z` даёт устойчивость к пробелам и кириллице.
 
@@ -199,6 +194,9 @@ def check_remote() -> None:
         sys.exit(1)
 
 
+_SCAN_BATCH = 100
+
+
 def check_secrets() -> None:
     print("==> секреты (шаблоны проекта + detect-secrets)")
     targets = _scannable_files()
@@ -217,7 +215,11 @@ def check_secrets() -> None:
     # `-X utf8`: detect-secrets открывает файлы в кодировке платформы и молча пропускает
     # UnicodeDecodeError — на Windows (cp1251) это тихо выкинуло бы из скана все файлы
     # с кириллицей, то есть почти весь репозиторий.
-    _run([sys.executable, "-X", "utf8", "-m", "detect_secrets.pre_commit_hook", *targets])
+    # Порциями: все пути одной командой не влезают в предел Windows (32 767 символов, WinError 206).
+    command = [sys.executable, "-X", "utf8", "-m", "detect_secrets.pre_commit_hook"]
+    batches = [targets[i : i + _SCAN_BATCH] for i in range(0, len(targets), _SCAN_BATCH)]
+    if any([subprocess.run([*command, *batch]).returncode for batch in batches]):
+        sys.exit(1)
 
 
 _SNAPSHOT_DIR_NAME = re.compile(r"^\d{4}-\d{2}-\d{2}_[^/]+$")

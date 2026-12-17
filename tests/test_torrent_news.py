@@ -235,6 +235,13 @@ def test_poll_reads_pages_until_nextread_false() -> None:
     assert feed.times[1:] == [100, 250, 300]
 
 
+def test_failed_first_poll_backs_off() -> None:
+    refused = FeedError("refused")
+    news, *_ = make(*[refused] * 8, page(), refused)
+    delays = [news.poll() for _ in range(10)]
+    assert delays == [5, 10, 20, 40, 80, 160, 300, 300, 3600, 300]
+
+
 def test_first_poll_starts_30_days_back() -> None:
     news, feed, _, _ = make()
     news.poll()
@@ -250,6 +257,12 @@ def saved_release(
     return Releases(name, "", 2026, first, dict.fromkeys(TRACKERS3, 10))
 
 
+def saved_titles(state: Path) -> list[str]:
+    """Названия карточек TMDB в файле состояния."""
+    data = json.loads(state.read_text(encoding="utf-8"))
+    return [card["title"] for *_, card in data.get("matches", [])]
+
+
 def test_restart_resumes_from_saved_cursor(tmp_path: Path) -> None:
     state = tmp_path / "state.json"
     polled = datetime(2026, 12, 4, 23, tzinfo=UTC)
@@ -261,16 +274,74 @@ def test_restart_resumes_from_saved_cursor(tmp_path: Path) -> None:
     news, feed, tmdb, _ = make(state_path=state)
     assert news.poll() == POLL_S
     assert feed.times == [filetime(polled)]
-    assert ("Вывоз", 2026) in tmdb.calls
+    assert tmdb.calls == []
     assert titles(news) == ["Вывоз"]
+
+
+def test_restart_serves_saved_lists(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    state = tmp_path / "state.json"
+    first, *_ = make(
+        page(
+            collection("k", *on_trackers("Вывоз", "2026-11-25")),
+            collection("n", *on_trackers("Ненайденный", "2026-11-25")),
+            collection("s", *serial("Полярный", "2026-11-25", [3])),
+        ),
+        tmdb=FakeTmdb({("Ненайденный", 2026): []}),
+        state_path=state,
+    )
+    first.poll()
+    lists = first.answer()
+    assert (titles(first), seasons_of(first)) == (["Вывоз"], [("Полярный", 3)])
+    news, feed, tmdb, _ = make(state_path=state)
+    feed.then = HttpJacRed(f"http://127.0.0.1:{closed_port()}")
+    assert news.answer() == lists
+    with caplog.at_level(logging.ERROR):
+        news.poll()
+    assert news.answer() == lists
+    assert lists["stale"] is None
+    assert (tmdb.calls, tmdb.tv_searches, tmdb.tv_calls) == ([], [], [])
+    assert any(r.levelno == logging.ERROR and "JacRed" in r.getMessage() for r in caplog.records)
+
+
+def test_restart_keeps_cards_when_tmdb_fails(tmp_path: Path) -> None:
+    state = tmp_path / "state.json"
+    first, *_ = make(page(collection("k", *on_trackers("Вывоз", "2026-11-25"))), state_path=state)
+    first.poll()
+    down = TmdbError("down")
+    news, *_ = make(
+        page(collection("n", *on_trackers("Новый", "2026-11-25"))),
+        tmdb=FakeTmdb({("Вывоз", 2026): down, ("Новый", 2026): down}),
+        state_path=state,
+    )
+    assert news.poll() == POLL_S
+    assert titles(news) == ["Вывоз"]
+    assert "TMDB" in news.answer()["stale"]
+    assert saved_titles(state) == ["Вывоз"]
+
+
+def test_state_drops_card_of_gone_record(tmp_path: Path) -> None:
+    state = tmp_path / "state.json"
+    news, *_ = make(
+        page(collection("k", *on_trackers("Вывоз", "2026-11-25"))),
+        page(collection("k")),
+        state_path=state,
+    )
+    news.poll()
+    assert saved_titles(state) == ["Вывоз"]
+    news.poll()
+    assert saved_titles(state) == []
 
 
 def test_saved_cursor_older_than_window_clamped(tmp_path: Path) -> None:
     state = tmp_path / "state.json"
     old = saved_release("Старьё", datetime(2026, 10, 15, tzinfo=UTC))
     records = {("results", "вывоз", 2026): saved_release(), ("results", "старье", 2026): old}
-    save_state(state, filetime(datetime(2026, 10, 1, tzinfo=UTC)), {"k": records})
+    cards: dict[Any, Any] = {
+        key: {"id": i, "title": r.name} for i, (key, r) in enumerate(records.items())
+    }
+    save_state(state, filetime(datetime(2026, 10, 1, tzinfo=UTC)), {"k": records}, cards)
     news, feed, _, _ = make(state_path=state)
+    assert titles(news) == ["Вывоз"]
     news.poll()
     assert feed.times == [filetime(WINDOW_START)]
     assert titles(news) == ["Вывоз"]
@@ -296,6 +367,12 @@ def _record_field(index: int, value: Any) -> Any:
     return corrupt
 
 
+def _card_without_id(state: Path) -> None:
+    data = json.loads(state.read_text(encoding="utf-8"))
+    data["matches"] = [["results", "вывоз", 2026, {"title": "Вывоз"}]]
+    state.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+
 @pytest.mark.parametrize(
     ("corrupt", "level"),
     [
@@ -304,13 +381,14 @@ def _record_field(index: int, value: Any) -> Any:
         pytest.param(_truncate, logging.ERROR, id="truncated"),
         pytest.param(_record_field(1, "2026"), logging.ERROR, id="wrong_shape"),
         pytest.param(_record_field(0, "trailers"), logging.ERROR, id="unknown_kind"),
+        pytest.param(_card_without_id, logging.ERROR, id="card_without_id"),
     ],
 )
 def test_unaccepted_state_reads_window(
     tmp_path: Path, corrupt: Any, level: int, caplog: pytest.LogCaptureFixture
 ) -> None:
     state = tmp_path / "state.json"
-    save_state(state, to_filetime(NOW), {"k": {("results", "вывоз", 2026): saved_release()}})
+    save_state(state, to_filetime(NOW), {"k": {("results", "вывоз", 2026): saved_release()}}, {})
     corrupt(state)
     with caplog.at_level(logging.WARNING):
         news, feed, _, _ = make(state_path=state)
@@ -341,7 +419,7 @@ def test_main_reads_state_beside_env(tmp_path: Path, caplog: pytest.LogCaptureFi
     env = tmp_path / ".env"
     env.write_text("TMDB_API_KEY=k" + "ey\n", encoding="utf-8")
     state = tmp_path / "state.json"
-    save_state(state, to_filetime(NOW), {"k": {("results", "вывоз", 2026): saved_release()}})
+    save_state(state, to_filetime(NOW), {"k": {("results", "вывоз", 2026): saved_release()}}, {})
     with caplog.at_level(logging.INFO):
         main([], env_path=env, run=lambda _news, server: server.server_close())
     assert any(
@@ -960,6 +1038,25 @@ def test_stale_when_last_poll_older_than_2h() -> None:
     assert news.answer()["stale"] is None
     clock.now = datetime(2026, 12, 5, 12, 1, tzinfo=UTC)
     assert "10:00" in news.answer()["stale"]
+
+
+def test_saved_lists_marked_stale_after_2h(tmp_path: Path) -> None:
+    state = tmp_path / "state.json"
+    first, *_ = make(page(collection("k", *on_trackers("Вывоз", "2026-11-25"))), state_path=state)
+    first.poll()
+    clock = Clock(datetime(2026, 12, 5, 10, tzinfo=UTC))
+    news, feed, _, _ = make(clock=clock, state_path=state)
+    feed.then = HttpJacRed(f"http://127.0.0.1:{closed_port()}")
+    news.poll()
+    clock.now = datetime(2026, 12, 5, 11, 59, tzinfo=UTC)
+    news.poll()
+    assert news.answer()["stale"] is None
+    assert titles(news) == ["Вывоз"]
+    clock.now = datetime(2026, 12, 5, 12, 1, tzinfo=UTC)
+    answer = news.answer()
+    assert "first poll" in answer["stale"]
+    assert "JacRed" in answer["stale"]
+    assert titles(news) == ["Вывоз"]
 
 
 def test_no_collections_48h_marks_stale() -> None:

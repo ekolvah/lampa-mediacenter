@@ -6,9 +6,9 @@
 раздачи) и отдаёт `GET /news` → `{"stale": null | причина, "results": [карточка TMDB, …],
 "seasons": [{"season": номер, "card": карточка сериала TMDB}, …]}` по убыванию раздающих.
 Слушает только 127.0.0.1:9119, клиент — плагин Lampa `kp-reactions-fix` на той же приставке.
-Курсор и записи окна после каждого удачного опроса — в `state.json` рядом с `.env`: рестарт
-продолжает с курсора, файл другой версии скрипта или битый не принимается (design.md
-torrent-news-state).
+Курсор, записи окна и их карточки TMDB после каждого удачного опроса — в `state.json` рядом с
+`.env`: рестарт сразу отдаёт списки из файла и продолжает с курсора, файл другой версии скрипта
+или битый не принимается (design.md torrent-news-state и torrent-news-boot).
 
 Ключ TMDB — `TMDB_API_KEY` в `.env` рядом со скриптом. Запуск в chroot:
 `/usr/bin/python3 /opt/torrent-news/torrent_news.py` (tools/start.d/torrent-news.sh), подробности —
@@ -38,6 +38,8 @@ HOST = "127.0.0.1"
 PORT = 9119
 POLL_S = 60 * 60
 RETRY_S = 5 * 60
+# Первая пауза повтора, пока списки не собраны: JacRed поднимается позже сервиса.
+FIRST_RETRY_S = 5
 WINDOW = timedelta(days=30)
 MIN_TRACKERS = 3
 MIN_QUALITY = 1080
@@ -211,10 +213,17 @@ def collection_releases(torrents: dict[str, Any], now: datetime) -> dict[RecordK
     return records
 
 
-def save_state(path: Path, cursor: int, by_key: dict[str, dict[RecordKey, Releases]]) -> None:
-    """Курсор и записи окна атомарно в `path` (design.md torrent-news-state, решения 1 и 3).
+def save_state(
+    path: Path,
+    cursor: int,
+    by_key: dict[str, dict[RecordKey, Releases]],
+    matches: "dict[RecordKey, dict[str, Any] | NotFound]",
+) -> None:
+    """Курсор, записи окна и найденные карточки атомарно в `path` (design.md torrent-news-state,
+    решения 1 и 3; torrent-news-boot, решение 1).
 
-    Запись — `[вид, tag, name, original, first ISO, {трекер: sid}]`; ошибка не ловится."""
+    Запись — `[вид, tag, name, original, first ISO, {трекер: sid}]`, карточка — `[вид,
+    нормализованное название, tag, карточка TMDB]`; ошибка не ловится."""
     keys = {
         key: [
             [kind, r.tag, r.name, r.original, r.first.isoformat(), r.sids]
@@ -222,8 +231,9 @@ def save_state(path: Path, cursor: int, by_key: dict[str, dict[RecordKey, Releas
         ]
         for key, records in by_key.items()
     }
+    cards = [[*key, card] for key, card in matches.items() if isinstance(card, dict)]
     data = json.dumps(
-        {"version": VERSION, "cursor": cursor, "keys": keys},
+        {"version": VERSION, "cursor": cursor, "keys": keys, "matches": cards},
         ensure_ascii=False,
         separators=(",", ":"),
     ).encode("utf-8")
@@ -243,11 +253,18 @@ def _typed(value: Any, kind: type) -> Any:
     return value
 
 
-def load_state(path: Path) -> tuple[int, dict[str, dict[RecordKey, Releases]]] | None:
-    """Курсор и записи из файла этой версии скрипта или `None` (решение 4).
+def _kind_field(value: Any) -> str:
+    if value not in {kind.field for kind in KINDS}:
+        raise ValueError(f"unknown kind {value!r}")
+    return str(value)
+
+
+def load_state(
+    path: Path,
+) -> tuple[int, dict[str, dict[RecordKey, Releases]], dict[RecordKey, dict[str, Any]]] | None:
+    """Курсор, записи и карточки TMDB из файла этой версии скрипта или `None` (решение 4).
 
     Нет файла или другая версия — WARNING, остальное — ERROR; сервис не падает."""
-    fields = {kind.field for kind in KINDS}
     try:
         data = json.loads(path.read_bytes())
         if data["version"] != VERSION:
@@ -259,8 +276,6 @@ def load_state(path: Path) -> tuple[int, dict[str, dict[RecordKey, Releases]]] |
             records: dict[RecordKey, Releases] = {}
             for row in _typed(rows, list):
                 kind, tag, name, original, first, sids = _typed(row, list)
-                if kind not in fields:
-                    raise ValueError(f"unknown kind {kind!r}")
                 record = Releases(
                     _typed(name, str),
                     _typed(original, str),
@@ -268,8 +283,13 @@ def load_state(path: Path) -> tuple[int, dict[str, dict[RecordKey, Releases]]] |
                     _created(_typed(first, str)),
                     {_typed(t, str): _typed(sid, int) for t, sid in _typed(sids, dict).items()},
                 )
-                records[(kind, _norm(record.name), record.tag)] = record
+                records[(_kind_field(kind), _norm(record.name), record.tag)] = record
             by_key[key] = records
+        matches: dict[RecordKey, dict[str, Any]] = {}
+        for row in _typed(data["matches"], list):
+            kind, name, tag, card = _typed(row, list)
+            _typed(_typed(card, dict)["id"], int)
+            matches[(_kind_field(kind), _typed(name, str), _typed(tag, int))] = card
     except FileNotFoundError:
         log.warning("state %s missing, reading the window", path)
         return None
@@ -278,7 +298,7 @@ def load_state(path: Path) -> tuple[int, dict[str, dict[RecordKey, Releases]]] |
         log.exception("state %s not accepted, reading the window", path)
         return None
     log.info("state loaded from %s: %d records", path, sum(map(len, by_key.values())))
-    return cursor, by_key
+    return cursor, by_key, matches
 
 
 @dataclass
@@ -323,28 +343,36 @@ class News:
         self._last_ok: datetime | None = None
         self._failure: str | None = None
         self._tmdb_error: str | None = None
+        self._first_retry = FIRST_RETRY_S
+        self._started = now = clock()
         loaded = load_state(state_path) if state_path is not None else None
         if loaded is not None:
             # Курсор не раньше окна: эквивалентно чистому старту (решение 4).
-            cursor, self._by_key = loaded
-            self._cursor = max(cursor, to_filetime(clock() - WINDOW))
+            cursor, self._by_key, matches = loaded
+            self._matches.update(matches)
+            self._cursor = max(cursor, to_filetime(now - WINDOW))
+            self._lists, _ = self._rebuild(now, search=False)
 
     def poll(self) -> float:
         """Один опрос; возвращает паузу до следующего. Любая ошибка — ERROR и `stale` (§IV)."""
         try:
             self._poll()
         except FeedError as err:
-            self._failed(f"JacRed poll failed: {err}")
-            return RETRY_S
+            return self._failed(f"JacRed poll failed: {err}")
         except Exception as err:  # noqa: BLE001 — непредвиденное видно как stale, цикл живёт (решение 3)
-            self._failed(f"poll failed: {type(err).__name__}: {err}")
-            return RETRY_S
+            return self._failed(f"poll failed: {type(err).__name__}: {err}")
         return POLL_S
 
-    def _failed(self, reason: str) -> None:
+    def _failed(self, reason: str) -> float:
+        """Причина в лог и `stale`; пауза до повтора (design.md torrent-news-boot, решение 3)."""
         log.error("%s", reason)
         with self._lock:
             self._failure = reason
+        if self._last_ok is not None:
+            return RETRY_S
+        delay = self._first_retry
+        self._first_retry = min(delay * 2, RETRY_S)
+        return delay
 
     def _poll(self) -> None:
         now = self._clock()
@@ -377,10 +405,10 @@ class News:
             self._last_ok = now
         if self._state_path is not None:
             # Вне `_lock`: запись на eMMC не задерживает `/news`; ошибка — неудачный опрос.
-            save_state(self._state_path, cursor, self._by_key)
+            save_state(self._state_path, cursor, self._by_key, self._matches)
 
     def _merged(self, now: datetime) -> dict[RecordKey, Releases]:
-        """Склейка по названию через все `Key`; вышедшие из окна уходят из памяти."""
+        """Склейка по названию через все `Key`; в памяти остаются только записи окна."""
         merged: dict[RecordKey, Releases] = {}
         for records in self._by_key.values():
             for key, record in records.items():
@@ -392,8 +420,11 @@ class News:
         for records in self._by_key.values():
             for key in expired.intersection(records):
                 del records[key]
-        for key in expired:
-            self._matches.pop(key, None)
+        self._matches = {
+            key: match
+            for key, match in self._matches.items()
+            if key in merged and key not in expired
+        }
         self._by_key = {k: records for k, records in self._by_key.items() if records}
         return {
             key: record
@@ -401,7 +432,10 @@ class News:
             if key not in expired and len(record.sids) >= MIN_TRACKERS
         }
 
-    def _rebuild(self, now: datetime) -> tuple[dict[str, list[dict[str, Any]]], str | None]:
+    def _rebuild(
+        self, now: datetime, search: bool = True
+    ) -> tuple[dict[str, list[dict[str, Any]]], str | None]:
+        """Списки и ошибка TMDB; без `search` — только по известным карточкам, без запросов."""
         kinds = {kind.field: kind for kind in KINDS}
         by_id: dict[str, dict[Any, tuple[dict[str, Any], Releases]]] = {f: {} for f in kinds}
         tmdb_error = None
@@ -411,7 +445,7 @@ class News:
             kind = kinds[key[0]]
             error = None
             try:
-                card = self._match(key, kind, record, now)
+                card = self._match(key, kind, record, now, search)
             except TmdbError as err:
                 card, error = (
                     None,
@@ -441,11 +475,13 @@ class News:
         return lists, tmdb_error
 
     def _match(
-        self, key: RecordKey, kind: Kind, record: Releases, now: datetime
+        self, key: RecordKey, kind: Kind, record: Releases, now: datetime, search: bool
     ) -> dict[str, Any] | None:
         known = self._matches.get(key)
         if isinstance(known, dict):
             return known
+        if not search:
+            return None
         if known is not None and (known.final or now - known.at < NOT_FOUND_RETRY):
             return None
         found = self._season(record) if kind is SEASONS else self._film(record)
@@ -518,6 +554,11 @@ class News:
         """Ответ `/news`; `stale` считается сейчас, а не опросом (решение 6)."""
         now = self._clock()
         with self._lock:
+            lists = {name: list(items) for name, items in self._lists.items()}
+            if self._last_ok is None and any(lists.values()) and now - self._started <= STALE_POLL:
+                # Списки из файла состояния: JacRed после перезагрузки поднимается позже сервиса,
+                # отказы видны в логе (design.md torrent-news-boot, решение 2).
+                return {"stale": None} | lists
             reasons = []
             if self._last_ok is None:
                 reasons.append("first poll not finished")
@@ -533,7 +574,6 @@ class News:
                     reasons.append(
                         f"no JacRed collections for over 48 h (last {last:%Y-%m-%d %H:%M} UTC)"
                     )
-            lists = {name: list(items) for name, items in self._lists.items()}
             return {"stale": "; ".join(reasons) or None} | lists
 
 
