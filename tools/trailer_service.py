@@ -253,22 +253,28 @@ def issue_body(report: Report, found: Found, versions: dict[str, str], now: date
     return "\n".join(lines)
 
 
+def _json_request(
+    url: str, headers: dict[str, str], payload: dict[str, Any] | None
+) -> urllib.request.Request:
+    """GET, с `payload` — POST с JSON в теле."""
+    if payload is None:
+        return urllib.request.Request(url, headers=headers)
+    return urllib.request.Request(
+        url,
+        data=json.dumps(payload, ensure_ascii=False).encode(),
+        headers={**headers, "Content-Type": "application/json"},
+    )
+
+
 def _call_json(
     urlopen: Callable[..., Any],
-    url: str,
-    headers: dict[str, str],
-    payload: dict[str, Any] | None,
-    *,
+    req: urllib.request.Request,
     timeout: float,
     failed: type[Exception],
     body_in_error: bool = False,
 ) -> Any:
-    """GET, с `payload` — POST; любой отказ — `failed`, с `body_in_error` и начало тела ответа."""
-    data = None
-    if payload is not None:
-        data = json.dumps(payload, ensure_ascii=False).encode()
-        headers = {**headers, "Content-Type": "application/json"}
-    req = urllib.request.Request(url, data=data, headers=headers)
+    """JSON ответа; любой отказ — `failed`, с `body_in_error` в тексте и начало тела ответа."""
+    url = req.full_url
     try:
         with urlopen(req, timeout=timeout) as resp:
             raw = resp.read()
@@ -330,9 +336,8 @@ class GithubIssues:
             "Authorization": f"Bearer {self._token}",
             "Accept": "application/vnd.github+json",
         }
-        return _call_json(
-            self._urlopen, url, headers, payload, timeout=GITHUB_TIMEOUT_S, failed=TrackerFailed
-        )
+        req = _json_request(url, headers, payload)
+        return _call_json(self._urlopen, req, GITHUB_TIMEOUT_S, TrackerFailed)
 
 
 def _issue(item: Any) -> Issue:
@@ -394,16 +399,9 @@ class LangfuseDataset:
         self._call(DATASET_ITEMS_API, {"datasetName": DATASET, "input": item})
 
     def _call(self, url: str, payload: dict[str, Any] | None = None) -> Any:
-        return _call_json(
-            self._urlopen,
-            url,
-            {"Authorization": self._auth},
-            payload,
-            timeout=LANGFUSE_TIMEOUT_S,
-            failed=DatasetFailed,
-            # Без тела отказ по схеме датасета неотличим от прочих 400.
-            body_in_error=True,
-        )
+        req = _json_request(url, {"Authorization": self._auth}, payload)
+        # Без тела отказ по схеме датасета неотличим от прочих 400.
+        return _call_json(self._urlopen, req, LANGFUSE_TIMEOUT_S, DatasetFailed, body_in_error=True)
 
 
 def _item_film(item: Any) -> dict[str, Any] | None:
@@ -717,7 +715,8 @@ def with_dataset_feed(
     if missing:
         log.warning("no %s in %s: requests are not added to dataset %s", missing, env_path, DATASET)
         return finder
-    return FeedingFinder(finder, LangfuseDataset(*keys.values(), urlopen=urlopen))
+    public_key, secret_key = keys.values()
+    return FeedingFinder(finder, LangfuseDataset(public_key, secret_key, urlopen))
 
 
 def _versions() -> dict[str, str]:

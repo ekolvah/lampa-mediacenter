@@ -402,7 +402,7 @@ def test_dataset_errors_raise(failure: Any, text: str) -> None:
 # --- ключи из .env
 
 PUBLIC = "LANGFUSE_PUBLIC_KEY"
-SECRET = "LANGFUSE_SECRET_KEY"
+SECRET = "LANGFUSE_SECRET_KEY"  # pragma: allowlist secret
 
 
 @pytest.mark.parametrize(
