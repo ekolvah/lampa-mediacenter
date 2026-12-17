@@ -145,7 +145,7 @@ class FakeDataset:
 @contextmanager
 def serving(finder: TrailerFinder) -> Iterator[str]:
     server = build_server(finder, lambda: 0.0, port=0)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
     try:
         yield f"http://127.0.0.1:{server.server_address[1]}"
     finally:
