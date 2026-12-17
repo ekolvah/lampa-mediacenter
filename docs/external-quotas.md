@@ -78,6 +78,10 @@
   issue с меткой `wrong-trailer` и создание issue); лимит PAT — 5000 запросов в час
   ([rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)).
   Исчерпание — `502` на `/report`, Noty «Жалоба не отправлена: …» и ERROR в `run.log`.
+- Langfuse (датасет `lampa-requests` сервиса трейлеров): запрос на каждые 100 элементов датасета при
+  первой отправке после старта и один на каждый новый запрос трейлера; лимит — 100 запросов в минуту
+  ([API limits](https://langfuse.com/faq/all/api-limits)). Исчерпание — ERROR в `run.log`, на ответ
+  `/trailer` не влияет.
 - `429` TMDB у сервиса новинок — [спека torrent-news-service](../openspec/specs/torrent-news-service/spec.md);
   ~40 запросов/с и ~100 поисков на старт —
   [design torrent-news-row](../openspec/changes/archive/2026-12-05-torrent-news-row/design.md).

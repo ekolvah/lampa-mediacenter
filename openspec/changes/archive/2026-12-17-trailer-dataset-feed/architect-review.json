@@ -1,0 +1,41 @@
+{
+  "verdict": "approve",
+  "round": 2,
+  "reviewer": "architect-reviewer",
+  "reasoning": "Все три находки раунда 1 учтены в tasks.md и proposal.md: тесты в новом файле, RED достижим через заглушки, проверка trailer-compare выполнима; дизайн и спека не менялись.",
+  "classes": {
+    "simpler": {
+      "evidence": "Проще — читать датасет перед каждой отправкой, без ключей в памяти и их сброса (design.md, решение 3). Сценарии это не отвергают, но выигрыш — несколько строк, а число страниц на каждый новый запрос растёт вместе с датасетом. Детерминированный id отвергнут issue 196: повторный POST перезаписал бы пул. Обёртка под кэшем не трогает build_server и CachedFinder (tools/trailer_service.py:306-331, 398-404).",
+      "result": "ok"
+    },
+    "map": {
+      "evidence": "Все 10 сценариев дельты есть в карте tasks.md:67-78, без n/a. Новые тесты — в tests/test_trailer_dataset.py (tasks.md:11, 64; proposal.md, Impact): лимит 1000 строк на tests/test_trailer_service.py (974) не задет.",
+      "result": "ok"
+    },
+    "red": {
+      "evidence": "tasks.md:8-15: заглушки NotImplementedError для импортируемых имён, check_red получает только новый файл, где зелёных тестов нет, а сбор проходит. Проверки 2.1–2.3 по той же причине выполнимы до 2.4. Перевод теста парсера .env на read_env (tasks.md:27) — переименование проверенного символа, §I его освобождает.",
+      "result": "ok"
+    },
+    "platform": {
+      "evidence": "Проверено: список и totalItems строятся по одному filterState со status ACTIVE, поэтому архивный элемент сверку не ломает (publicDatasetService.ts, d95a411, listDatasetItemsForApi); порядок страниц устойчив (createdAt desc, id asc); normalizeUndefinedToNull: !input.id на месте; Developer — самая узкая роль с записью датасетов, роль ключа не меняется (страница RBAC); Datasets у Hobby — 100 запросов/мин, 429 (API limits). Разборщик trailer-compare требует уникальные video_id и типы film: search_union v0.3.2 убирает повторы, find_trailer зовёт ретривер один раз, типы TrailerQuery подходят. У trailer-compare единственный триггер pull_request; tasks.md:56-60 это учитывает: gh run rerun с разрешения пользователя, сверка N в строке лога «Lampa requests: N requests» (строка есть в прогоне 50056598667), запасной путь — следующий PR. Сам перезапуск не пробовался.",
+      "result": "ok"
+    },
+    "replaced": {
+      "evidence": "Вход не заменяется, защита не снимается: read_token → read_env меняет только имя переменной параметром, одинаковость с torrent_news.read_key держит существующий тест (tests/test_trailer_service.py:906, design.md, решение 5).",
+      "result": "ok"
+    },
+    "catcher": {
+      "evidence": "Отказ отправки ловит граница фонового потока: ERROR с запросом в run.log, путь ведёт test_feed_failure_logged_answer_ok. Неполное чтение — сверка с totalItems внутри known(), исключение идёт той же границей. Нет ключей — WARNING из with_dataset_feed при старте, проверяет test_main_without_langfuse_keys_warns. Пропуск без повтора и без маркера вне лога принят явно (design.md, Risks) и соответствует issue 196.",
+      "result": "ok"
+    },
+    "length": {
+      "evidence": "Требование — 103 слова, 9 предложений: 23, 22, 7, 11, 5, 7, 10, 9, 9 слов; сценарии — от 12 до 30 слов. Слова, которые проверяют тесты: поля film и candidates, отсутствие expectedOutput и id, ERROR, WARNING, INFO, имена двух ключей, коды 200/400/502. Предложений без теста в карте нет.",
+      "result": "ok"
+    },
+    "bespoke": {
+      "evidence": "«Standard approach» есть, с URL: REST API Langfuse, SDK create_dataset_item, RBAC, лимиты, ThreadPoolExecutor. Отказ от SDK обоснован (решение 1): два вызова против зависимостей трассировки в venv приставки; образец — GithubIssues в том же файле. Новых скриптов и проверок план не добавляет.",
+      "result": "ok"
+    }
+  },
+  "scenario_coverage": []
+}

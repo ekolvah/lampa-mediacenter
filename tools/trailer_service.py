@@ -9,6 +9,9 @@
 golden set (пул кандидатов поиска, `correct: null`). Токен GitHub — `GITHUB_TOKEN` в `.env`;
 без него `/report` отвечает 503.
 
+Новый запрос с непустым пулом в фоне уходит в датасет Langfuse `lampa-requests`. Ключи —
+`LANGFUSE_PUBLIC_KEY` и `LANGFUSE_SECRET_KEY` в `.env`; без них пополнения нет, в логе WARNING.
+
 Слушает только 127.0.0.1:9118 — клиент один, плагин Lampa на той же приставке.
 
 Запуск в chroot: `/opt/trailer-search/venv/bin/python /opt/trailer-search/trailer_service.py`
@@ -25,7 +28,9 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from base64 import b64encode
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -44,6 +49,12 @@ REPORT_LABEL = "wrong-trailer"
 REPORT_LABELS = ("bug", REPORT_LABEL)
 SHOWN = ("service", "tmdb", "tmdb-season")
 CANDIDATE_FIELDS = ("video_id", "title", "channel", "description", "published_at")
+FILM_FIELDS = ("ru_title", "original_title", "year", "season", "series")
+DATASET_ITEMS_API = "https://cloud.langfuse.com/api/public/dataset-items"
+DATASET = "lampa-requests"
+DATASET_PAGE = 100
+LANGFUSE_TIMEOUT_S = 15  # отправка в фоне, приставку не держит
+LANGFUSE_KEYS = ("LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY")
 
 log = logging.getLogger("trailer_service")
 
@@ -196,12 +207,8 @@ def issue_title(report: Report) -> str:
     return title if report.shown == "service" else title + " (TMDB)"
 
 
-def issue_body(report: Report, found: Found, versions: dict[str, str], now: datetime) -> str:
-    """Сводка и кейс golden set (`tests/fixtures/trailer_golden.json`) с `correct: null`."""
-    query = report.query
-    answer = found.answer
-    pick = f"https://youtu.be/{answer.video_id}" if answer.video_id else "ничего"
-    choice = "Выбор сервиса" if report.shown == "service" else "Сервис выбрал бы"
+def film_fields(query: TrailerQuery) -> dict[str, Any]:
+    """`film` кейса golden set и элемента датасета: `season` и `series` — только заданные."""
     film: dict[str, Any] = {
         "ru_title": query.title,
         "original_title": query.original_title,
@@ -211,8 +218,22 @@ def issue_body(report: Report, found: Found, versions: dict[str, str], now: date
         film["season"] = query.season
     if query.series is not None:
         film["series"] = query.series
+    return film
+
+
+def film_key(film: dict[str, Any]) -> str:
+    """Ключ запроса датасета: одинаков для `film_fields` и для `film` прочитанного элемента."""
+    return json.dumps([film.get(name) for name in FILM_FIELDS], ensure_ascii=False)
+
+
+def issue_body(report: Report, found: Found, versions: dict[str, str], now: datetime) -> str:
+    """Сводка и кейс golden set (`tests/fixtures/trailer_golden.json`) с `correct: null`."""
+    query = report.query
+    answer = found.answer
+    pick = f"https://youtu.be/{answer.video_id}" if answer.video_id else "ничего"
+    choice = "Выбор сервиса" if report.shown == "service" else "Сервис выбрал бы"
     case = {
-        "film": film,
+        "film": film_fields(query),
         "correct": None,
         "candidates": list(found.candidates),
         "note": (f"report: {now:%Y-%m-%d %H:%M} UTC, показан {report.video_id} ({report.shown})"),
@@ -230,6 +251,47 @@ def issue_body(report: Report, found: Found, versions: dict[str, str], now: date
         "```",
     ]
     return "\n".join(lines)
+
+
+def _json_request(
+    url: str, headers: dict[str, str], payload: dict[str, Any] | None
+) -> urllib.request.Request:
+    """GET, с `payload` — POST с JSON в теле."""
+    if payload is None:
+        return urllib.request.Request(url, headers=headers)
+    return urllib.request.Request(
+        url,
+        data=json.dumps(payload, ensure_ascii=False).encode(),
+        headers={**headers, "Content-Type": "application/json"},
+    )
+
+
+def _call_json(
+    urlopen: Callable[..., Any],
+    req: urllib.request.Request,
+    timeout: float,
+    failed: type[Exception],
+    body_in_error: bool = False,
+) -> Any:
+    """JSON ответа; любой отказ — `failed`, с `body_in_error` в тексте и начало тела ответа."""
+    url = req.full_url
+    try:
+        with urlopen(req, timeout=timeout) as resp:
+            raw = resp.read()
+    except (
+        urllib.error.URLError,
+        TimeoutError,
+        ConnectionError,
+        http.client.HTTPException,
+    ) as err:
+        detail = ""
+        if body_in_error and isinstance(err, urllib.error.HTTPError):
+            detail = ": " + err.read(500).decode("utf-8", errors="replace")
+        raise failed(f"{req.get_method()} {url}: {err}{detail}") from err
+    try:
+        return json.loads(raw)
+    except ValueError as err:
+        raise failed(f"{req.get_method()} {url}: not JSON: {raw[:200]!r}") from err
 
 
 class GithubIssues:
@@ -274,25 +336,8 @@ class GithubIssues:
             "Authorization": f"Bearer {self._token}",
             "Accept": "application/vnd.github+json",
         }
-        data = None
-        if payload is not None:
-            data = json.dumps(payload, ensure_ascii=False).encode()
-            headers["Content-Type"] = "application/json"
-        req = urllib.request.Request(url, data=data, headers=headers)
-        try:
-            with self._urlopen(req, timeout=GITHUB_TIMEOUT_S) as resp:
-                raw = resp.read()
-        except (
-            urllib.error.URLError,
-            TimeoutError,
-            ConnectionError,
-            http.client.HTTPException,
-        ) as err:
-            raise TrackerFailed(f"{req.get_method()} {url}: {err}") from err
-        try:
-            return json.loads(raw)
-        except ValueError as err:
-            raise TrackerFailed(f"{req.get_method()} {url}: not JSON: {raw[:200]!r}") from err
+        req = _json_request(url, headers, payload)
+        return _call_json(self._urlopen, req, GITHUB_TIMEOUT_S, TrackerFailed)
 
 
 def _issue(item: Any) -> Issue:
@@ -301,6 +346,118 @@ def _issue(item: Any) -> Issue:
         return Issue(int(item["number"]), str(item["html_url"]), labels)
     except (KeyError, TypeError, ValueError) as err:
         raise TrackerFailed(f"unexpected issue in GitHub answer: {str(item)[:200]}") from err
+
+
+class DatasetFailed(Exception):
+    """Langfuse не ответил, ответил ошибкой или не тем, что ждали."""
+
+
+class RequestDataset(Protocol):
+    def known(self) -> set[str]:
+        """Ключи (`film_key`) всех запросов датасета."""
+        ...
+
+    def add(self, film: dict[str, Any], candidates: Sequence[dict[str, str]]) -> None: ...
+
+
+class LangfuseDataset:
+    """Датасет `lampa-requests` через REST Langfuse (design.md, решение 1)."""
+
+    def __init__(
+        self,
+        public_key: str,
+        secret_key: str,
+        urlopen: Callable[..., Any] = urllib.request.urlopen,
+    ) -> None:
+        self._auth = "Basic " + b64encode(f"{public_key}:{secret_key}".encode()).decode()
+        self._urlopen = urlopen
+
+    def known(self) -> set[str]:
+        keys: set[str] = set()
+        read = 0
+        page = 1
+        while True:
+            answer = self._call(
+                f"{DATASET_ITEMS_API}?datasetName={DATASET}&page={page}&limit={DATASET_PAGE}"
+            )
+            try:
+                data, total = list(answer["data"]), int(answer["meta"]["totalItems"])
+            except (KeyError, TypeError, ValueError) as err:
+                raise DatasetFailed(f"unexpected item list: {str(answer)[:200]}") from err
+            read += len(data)
+            keys.update(film_key(film) for film in map(_item_film, data) if film is not None)
+            if read >= total:
+                return keys
+            if not data:
+                # По неполному списку запросы датасета сошли бы за новые.
+                raise DatasetFailed(f"read {read} of {total} items")
+            page += 1
+
+    def add(self, film: dict[str, Any], candidates: Sequence[dict[str, str]]) -> None:
+        # Без `id`: с ним повторный POST перезаписал бы элемент вместе с разметкой.
+        item = {"film": film, "candidates": list(candidates)}
+        self._call(DATASET_ITEMS_API, {"datasetName": DATASET, "input": item})
+
+    def _call(self, url: str, payload: dict[str, Any] | None = None) -> Any:
+        req = _json_request(url, {"Authorization": self._auth}, payload)
+        # Без тела отказ по схеме датасета неотличим от прочих 400.
+        return _call_json(self._urlopen, req, LANGFUSE_TIMEOUT_S, DatasetFailed, body_in_error=True)
+
+
+def _item_film(item: Any) -> dict[str, Any] | None:
+    """`film` элемента датасета; None — элемент добавлен руками с ошибкой и ни с чем не совпадёт."""
+    try:
+        film = item["input"]["film"]
+    except (KeyError, TypeError):
+        film = None
+    if isinstance(film, dict):
+        return film
+    name = item.get("id") if isinstance(item, dict) else item
+    log.warning("dataset %s item %r has no film, skipped", DATASET, name)
+    return None
+
+
+class FeedingFinder:
+    """Поиск, который в фоне добавляет новый запрос и его пул в датасет (design.md, решения 2–4).
+
+    Поток один: «проверить, затем добавить» идёт по очереди, и одновременные поиски не дают дубля.
+    """
+
+    def __init__(self, finder: TrailerFinder, dataset: RequestDataset) -> None:
+        self._finder = finder
+        self._dataset = dataset
+        self._known: set[str] | None = None
+        self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="dataset-feed")
+
+    def find(self, query: TrailerQuery) -> Found:
+        found = self._finder.find(query)
+        if found.candidates:
+            self._worker.submit(self._feed, query, found.candidates)
+        else:
+            log.info("empty pool, request not sent to dataset: key=%r", report_key(query))
+        return found
+
+    def close(self) -> None:
+        """Дождаться начатых отправок."""
+        self._worker.shutdown()
+
+    def _feed(self, query: TrailerQuery, candidates: tuple[dict[str, str], ...]) -> None:
+        film = film_fields(query)
+        key = film_key(film)
+        try:
+            if self._known is None:
+                self._known = self._dataset.known()
+            if key in self._known:
+                return
+            self._dataset.add(film, candidates)
+            self._known.add(key)
+        except Exception as err:
+            # Граница потока: дальше исключение осталось бы в непрочитанном Future. Ключи
+            # читаются заново: при таймауте POST элемент мог создаться.
+            self._known = None
+            log.exception("request not added to dataset: key=%r: %s", report_key(query), err)
+            return
+        log.info("request added to dataset: key=%r", report_key(query))
 
 
 class CachedFinder:
@@ -535,16 +692,31 @@ def _library() -> TrailerFinder:
     return LibraryFinder(retriever, find_trailer, FilmProfile, TrailerRetrievalError)
 
 
-def read_token(env_path: Path) -> str | None:
+def read_env(env_path: Path, name: str) -> str | None:
     # Копия torrent_news.read_key: сервисы деплоятся по одному файлу в разные каталоги chroot;
-    # одинаковость парсеров держит test_read_token_matches_torrent_news_parser.
+    # одинаковость парсеров держит test_read_env_matches_torrent_news_parser.
     if not env_path.is_file():
         return None
     for line in env_path.read_text(encoding="utf-8").splitlines():
-        name, sep, value = line.partition("=")
-        if sep and name.strip() == "GITHUB_TOKEN":
+        key, sep, value = line.partition("=")
+        if sep and key.strip() == name:
             return value.strip() or None
     return None
+
+
+def with_dataset_feed(
+    finder: TrailerFinder,
+    env_path: Path,
+    urlopen: Callable[..., Any] = urllib.request.urlopen,
+) -> TrailerFinder:
+    """Поиск с пополнением датасета; без ключей Langfuse — сам `finder` и WARNING."""
+    keys = {name: read_env(env_path, name) or "" for name in LANGFUSE_KEYS}
+    missing = ", ".join(name for name, value in keys.items() if not value)
+    if missing:
+        log.warning("no %s in %s: requests are not added to dataset %s", missing, env_path, DATASET)
+        return finder
+    public_key, secret_key = keys.values()
+    return FeedingFinder(finder, LangfuseDataset(public_key, secret_key, urlopen))
 
 
 def _versions() -> dict[str, str]:
@@ -575,11 +747,11 @@ def main(
     parser.add_argument("--env", type=Path, default=ENV_PATH)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    token = read_token(args.env)
+    token = read_env(args.env, "GITHUB_TOKEN")
     if token is None:
         log.warning("no GITHUB_TOKEN in %s: POST /report answers 503", args.env)
     server = build_server(
-        finder or _library(),
+        with_dataset_feed(finder or _library(), args.env),
         time.monotonic,
         args.port,
         Reporter(GithubIssues(token), _versions()) if token else None,
