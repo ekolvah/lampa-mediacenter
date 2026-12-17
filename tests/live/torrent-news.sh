@@ -7,9 +7,9 @@
 #   home    — оба ряда в первой порции Главной KP (spec kp-main-torrent-news-row,
 #             kp-main-torrent-seasons-row);
 #   more    — 1-я страница «Ещё» каждого ряда = первые 20 записей его поля ответа сервиса;
-#   restart — рестарт сервиса с state.json, `stale` = null не дольше 300 с (change
-#             torrent-news-state); не в наборе по умолчанию: перезапускает живой сервис,
-#             запуск — `restart service`.
+#   restart — рестарт сервиса с state.json: первый ответ с непустыми списками, первый опрос
+#             закончен не дольше чем за 300 с (change torrent-news-boot); не в наборе по
+#             умолчанию: перезапускает живой сервис, запуск — `restart service`.
 # Открытый фильм уходит из ряда — tests/live/opened-movies.sh, сериал — tests/live/opened-series.sh.
 # Аргументы — шаги по именам, без аргументов — все, кроме restart. Код выхода — итог: JS-шаг бросает исключение ->
 # cdp.py выходит с 1 -> set -e.

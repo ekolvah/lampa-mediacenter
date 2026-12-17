@@ -31,12 +31,12 @@
 
 ## 3. Приставка и документ
 
-- [ ] 3.1 `tests/live/torrent-news/restart.sh`: первый ответ `/news` после рестарта — с непустыми
+- [x] 3.1 `tests/live/torrent-news/restart.sh`: первый ответ `/news` после рестарта — с непустыми
   `results` и `seasons`, конец первого опроса — по новому inode `state.json` (прежний
   снимается после остановки сервиса), затем `stale` = `null`
   (решение 4); комментарии в нём и в `tests/live/torrent-news.sh`. Проверка:
   `bash -n` обоих файлов.
-- [ ] 3.2 `docs/jacred-on-ugoos.md`, раздел «Новинки на торрентах» и строка таблицы о `state.json`:
+- [x] 3.2 `docs/jacred-on-ugoos.md`, раздел «Новинки на торрентах» и строка таблицы о `state.json`:
   карточки TMDB в файле, списки сразу после старта без пометки (до 2 часов без удачного опроса), паузы повтора. Проверка:
   `python scripts/ci_check.py --only links`; коммит группы.
 - [ ] 3.3 Снапшот по docs/snapshots-convention.md (`/data/debian/opt/torrent-news/torrent_news.py`),
