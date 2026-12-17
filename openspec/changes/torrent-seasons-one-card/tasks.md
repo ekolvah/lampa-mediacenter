@@ -6,7 +6,7 @@
 
 ## 1. RED
 
-- [ ] 1.1 `tests/test_torrent_news.py` по таблице ниже:
+- [x] 1.1 `tests/test_torrent_news.py` по таблице ниже:
   - `test_series_with_several_seasons_listed_once`: коллекции сезонов в порядке 2, 4, 3 (наибольший
     не первый и не последний), одна запись, `season` 4;
   - `test_series_weight_is_best_sid_over_seasons`: наибольшие `sid` трекеров — у разных сезонов; рядом
@@ -17,7 +17,7 @@
     запросов прежние;
   - `test_seasons_on_different_trackers_not_summed`: сезоны 1, 2 и 3 на одном трекере каждый, список
     пуст.
-- [ ] 1.2 `agent-process check_red` с node ids первых четырёх тестов, коммит RED.
+- [x] 1.2 `agent-process check_red` с node ids первых четырёх тестов, коммит RED.
   `test_seasons_on_different_trackers_not_summed` зелёный и до правки (сторожит design.md, решение 1) и
   сюда не входит.
 

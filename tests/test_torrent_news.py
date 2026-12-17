@@ -783,7 +783,7 @@ def test_first_season_uses_first_air_date() -> None:
 def test_pack_seasons_share_tmdb_requests() -> None:
     news, _, tmdb, _ = make(page(collection("k", *serial("Следопыт", "2026-11-25", [1, 2, 3]))))
     news.poll()
-    assert sorted(seasons_of(news)) == [("Следопыт", 1), ("Следопыт", 2), ("Следопыт", 3)]
+    assert seasons_of(news) == [("Следопыт", 3)]
     assert tmdb.tv_searches == ["Следопыт"]
     assert len(tmdb.tv_calls) == 1
 
@@ -895,6 +895,24 @@ def test_same_series_season_listed_once() -> None:
     assert news.answer()["seasons"] == [{"season": 2, "card": husband}]
 
 
+def test_series_with_several_seasons_listed_once() -> None:
+    # Наибольший номер — не первый и не последний: ответ не зависит от порядка коллекций.
+    packs = [collection(f"k{n}", *serial("За день до", "2026-11-25", [n])) for n in (2, 4, 3)]
+    news, *_ = make(page(*packs))
+    news.poll()
+    assert seasons_of(news) == [("За день до", 4)]
+
+
+def test_seasons_on_different_trackers_not_summed() -> None:
+    packs = [
+        collection(f"k{n}", *serial("Альфа", "2026-11-25", [n], trackers=(tracker,)))
+        for n, tracker in enumerate(TRACKERS3, start=1)
+    ]
+    news, *_ = make(page(*packs))
+    news.poll()
+    assert seasons_of(news) == []
+
+
 # --- Порядок сезонов ---
 
 
@@ -908,6 +926,39 @@ def test_seasons_order_by_weight_then_first() -> None:
     )
     news.poll()
     assert seasons_of(news) == [("Бета", 2), ("Альфа", 2), ("Гамма", 2)]
+
+
+def test_series_weight_is_best_sid_over_seasons() -> None:
+    def series(name: str, season: int, *sids: int) -> dict[str, Any]:
+        releases = [
+            release(name, t, "2026-11-25", types=("serial",), seasons=[season], sid=sid)
+            for t, sid in zip(TRACKERS3, sids, strict=True)
+        ]
+        return collection(f"{name} {season}", *releases)
+
+    # Альфа: лучший сезон — 210, по трекерам — 300, сумма весов сезонов — 330.
+    news, *_ = make(
+        page(
+            series("Альфа", 2, 100, 10, 100),
+            series("Альфа", 3, 10, 100, 10),
+            series("Бета", 2, 100, 100, 50),
+            series("Гамма", 2, 120, 100, 100),
+        )
+    )
+    news.poll()
+    assert seasons_of(news) == [("Гамма", 2), ("Альфа", 3), ("Бета", 2)]
+
+
+def test_series_tie_uses_earliest_release() -> None:
+    news, *_ = make(
+        page(
+            collection("a2", *serial("Альфа", "2026-11-10", [2])),
+            collection("a3", *serial("Альфа", "2026-11-30", [3])),
+            collection("b", *serial("Бета", "2026-11-20", [2])),
+        )
+    )
+    news.poll()
+    assert seasons_of(news) == [("Бета", 2), ("Альфа", 3)]
 
 
 # --- Ответ со списком ---
