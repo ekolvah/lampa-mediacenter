@@ -44,6 +44,8 @@ Spec `kp-main-torrent-seasons-row` не меняется: ряд — первы�
 - `tools/torrent_news.py` — ключ склейки и `season` записи;
 - `tests/test_torrent_news.py` — новые тесты и ожидание `test_pack_seasons_share_tmdb_requests`;
 - `tests/live/torrent-news/service.sh` — `id` карточек `seasons` не повторяются;
+- `tests/live/torrent-news/more.js`, `tests/live/torrent-news.sh` (комментарий) — «Ещё» сверяется без
+  карточек, скрытых `plugins/torrent-quality-badge.js`: на них шаг падал и без этой правки;
 - `docs/jacred-on-ugoos.md` — описание списка сезонов;
 - `openspec/specs/torrent-news-service/spec.md` — при архивации.
 

@@ -33,17 +33,19 @@
 
 ## 3. Приставка
 
-- [ ] 3.1 До правки: `bash tests/live/torrent-news.sh service` с новой проверкой. Если повторы ещё в
+- [x] 3.1 До правки: `bash tests/live/torrent-news.sh service` с новой проверкой. Если повторы ещё в
   окне — FAIL на них; если нет — записать это в отчёт PR.
-- [ ] 3.2 Снапшот по docs/snapshots-convention.md (`/data/debian/opt/torrent-news/torrent_news.py`),
+- [x] 3.2 Снапшот по docs/snapshots-convention.md (`/data/debian/opt/torrent-news/torrent_news.py`),
   `adb push tools/torrent_news.py`, перезапуск сервиса (docs/jacred-on-ugoos.md), дождаться конца
   первого опроса (~20 мин). Проверка: `bash tests/live/torrent-news.sh service home more`; итог — в
   `NOTES.md` снапшота и в отчёт PR.
+- [x] 3.3 (добавлено пользователем при реализации) `tests/live/torrent-news/more.js`: не ждать карточек с
+  вердиктом `miss` плагина бейджей; пропажа без вердикта — FAIL. Проверка: шаг `more` из 3.2.
 
 ## 4. Verify
 
-- [ ] 4.1 `/simplify`, коммит его правок; если он изменил `tools/torrent_news.py` — повторить 3.2.
-- [ ] 4.2 `openspec validate --strict --all` и
+- [x] 4.1 `/simplify`, коммит его правок; если он изменил `tools/torrent_news.py` — повторить 3.2.
+- [x] 4.2 `openspec validate --strict --all` и
   `pre-commit run --hook-stage manual --all-files --show-diff-on-failure`.
 
 ## 5. Deliver
