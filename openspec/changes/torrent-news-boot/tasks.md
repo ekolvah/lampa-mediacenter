@@ -39,10 +39,10 @@
 - [x] 3.2 `docs/jacred-on-ugoos.md`, раздел «Новинки на торрентах» и строка таблицы о `state.json`:
   карточки TMDB в файле, списки сразу после старта без пометки (до 2 часов без удачного опроса), паузы повтора. Проверка:
   `python scripts/ci_check.py --only links`; коммит группы.
-- [ ] 3.3 Снапшот по docs/snapshots-convention.md (`/data/debian/opt/torrent-news/torrent_news.py`),
+- [x] 3.3 Снапшот по docs/snapshots-convention.md (`/data/debian/opt/torrent-news/torrent_news.py`),
   `adb push tools/torrent_news.py`, рестарт сервиса, дождаться первого полного опроса (~20 мин).
   Проверка: `bash tests/live/torrent-news.sh restart service`.
-- [ ] 3.4 С согласия пользователя (приставка может быть занята) перезагрузить её. Проверка: оба ряда
+- [x] 3.4 С согласия пользователя (приставка может быть занята) перезагрузить её. Проверка: оба ряда
   есть в первой сборке Главной без « · устарел» (`python tools/screen.py lampa`), а в `run.log` первый удачный опрос
   начался не позже чем через 2T + 5 с после старта сервиса, где T — время готовности JacRed. Времена
   — в отчёт PR и `NOTES.md` снапшота.
@@ -50,7 +50,7 @@
 ## 4. Verify
 
 - [x] 4.1 `/simplify`, коммит его правок; если он изменил `tools/torrent_news.py` — повторить 3.3.
-- [ ] 4.2 `openspec validate --strict --all` и
+- [x] 4.2 `openspec validate --strict --all` и
   `pre-commit run --hook-stage manual --all-files --show-diff-on-failure`.
 - [x] 4.3 Скан секретов порциями в `scripts/ci_check.py` (добавлено в ходе работы, proposal.md,
   Impact). Проверка: `pytest tests/test_ci_check.py`, `python scripts/ci_check.py`.
