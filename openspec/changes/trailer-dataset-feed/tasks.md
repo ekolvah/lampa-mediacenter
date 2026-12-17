@@ -5,14 +5,14 @@
 
 ## 1. RED
 
-- [ ] 1.1 `tools/trailer_service.py`: заглушки с `NotImplementedError` для `film_key`, `LangfuseDataset`,
+- [x] 1.1 `tools/trailer_service.py`: заглушки с `NotImplementedError` для `film_key`, `LangfuseDataset`,
   `FeedingFinder`, `with_dataset_feed`, `read_env`; `read_token` пока остаётся. Иначе новые тесты падают
   на импорте, и RED не засчитывается.
-- [ ] 1.2 `tests/test_trailer_dataset.py` (новый: в `test_trailer_service.py` 974 строки при лимите 1000):
+- [x] 1.2 `tests/test_trailer_dataset.py` (новый: в `test_trailer_service.py` 974 строки при лимите 1000):
   `FakeDataset` — двойник `RequestDataset` в памяти (элементы, режим отказа, задержка ответа по
   `threading.Event`), свой двойник `urlopen`, тесты по таблице «Scenario → test map». Фильмы и id роликов
   вымышленные: репозиторий публичный.
-- [ ] 1.3 `agent-process check_red tests/test_trailer_dataset.py`, коммит RED.
+- [x] 1.3 `agent-process check_red tests/test_trailer_dataset.py`, коммит RED.
 
 ## 2. Пополнение датасета
 

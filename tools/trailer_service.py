@@ -303,6 +303,61 @@ def _issue(item: Any) -> Issue:
         raise TrackerFailed(f"unexpected issue in GitHub answer: {str(item)[:200]}") from err
 
 
+class DatasetFailed(Exception):
+    """Langfuse не ответил, ответил ошибкой или не тем, что ждали."""
+
+
+class RequestDataset(Protocol):
+    def known(self) -> set[str]:
+        """Ключи (`film_key`) всех запросов датасета."""
+        ...
+
+    def add(self, film: dict[str, Any], candidates: Sequence[dict[str, str]]) -> None: ...
+
+
+def film_key(film: dict[str, Any]) -> str:
+    raise NotImplementedError(film)
+
+
+class LangfuseDataset:
+    def __init__(
+        self,
+        public_key: str,
+        secret_key: str,
+        urlopen: Callable[..., Any] = urllib.request.urlopen,
+    ) -> None:
+        raise NotImplementedError(public_key, secret_key, urlopen)
+
+    def known(self) -> set[str]:
+        raise NotImplementedError
+
+    def add(self, film: dict[str, Any], candidates: Sequence[dict[str, str]]) -> None:
+        raise NotImplementedError(film, candidates)
+
+
+class FeedingFinder:
+    def __init__(self, finder: TrailerFinder, dataset: RequestDataset) -> None:
+        raise NotImplementedError(finder, dataset)
+
+    def find(self, query: TrailerQuery) -> Found:
+        raise NotImplementedError(query)
+
+    def close(self) -> None:
+        raise NotImplementedError
+
+
+def with_dataset_feed(
+    finder: TrailerFinder,
+    env_path: Path,
+    urlopen: Callable[..., Any] = urllib.request.urlopen,
+) -> TrailerFinder:
+    raise NotImplementedError(finder, env_path, urlopen)
+
+
+def read_env(env_path: Path, name: str) -> str | None:
+    raise NotImplementedError(env_path, name)
+
+
 class CachedFinder:
     """Кэш успешных ответов (и с роликом, и с `video_id: null`); `SearchFailed` не кэшируется."""
 
