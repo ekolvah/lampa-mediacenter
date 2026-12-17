@@ -52,6 +52,8 @@
 - [x] 4.1 `/simplify`, коммит его правок; если он изменил `tools/torrent_news.py` — повторить 3.3.
 - [ ] 4.2 `openspec validate --strict --all` и
   `pre-commit run --hook-stage manual --all-files --show-diff-on-failure`.
+- [x] 4.3 Скан секретов порциями в `scripts/ci_check.py` (добавлено в ходе работы, proposal.md,
+  Impact). Проверка: `pytest tests/test_ci_check.py`, `python scripts/ci_check.py`.
 
 ## 5. Deliver
 
