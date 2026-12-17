@@ -108,7 +108,8 @@ def _created(value: str) -> datetime:
 class Releases:
     """Учтённые раздачи одной записи списка: первая качественная и лучший `sid` по трекерам.
 
-    `tag` — год фильма или номер сезона (design.md torrent-seasons-row, решение 3)."""
+    `tag` — год фильма или номер сезона (design.md torrent-seasons-row, решение 3); у записи из
+    нескольких сезонов — наибольший (design.md torrent-seasons-one-card, решение 2)."""
 
     name: str
     original: str
@@ -117,6 +118,7 @@ class Releases:
     sids: dict[str, int] = field(default_factory=dict)
 
     def add(self, other: "Releases") -> None:
+        self.tag = max(self.tag, other.tag)
         self.first = min(self.first, other.first)
         self.original = self.original or other.original
         for tracker, sid in other.sids.items():
@@ -146,8 +148,8 @@ class Kind:
     tags: Callable[[dict[str, Any], tuple[int, int]], tuple[int, ...]]
     fields: tuple[str, str]
     label: str
-    # Ключ склейки по id TMDB и элемент ответа.
-    entry: Callable[[dict[str, Any], int], tuple[Any, dict[str, Any]]]
+    # Элемент ответа из карточки TMDB и `tag` записи.
+    entry: Callable[[dict[str, Any], int], dict[str, Any]]
 
 
 def _film_years(release: dict[str, Any], years: tuple[int, int]) -> tuple[int, ...]:
@@ -164,15 +166,13 @@ def _season_numbers(release: dict[str, Any], _years: tuple[int, int]) -> tuple[i
     return tuple(release.get("seasons") or (1,))
 
 
-FILMS = Kind(
-    "results", _film_years, ("title", "original_title"), "year", lambda card, _: (card["id"], card)
-)
+FILMS = Kind("results", _film_years, ("title", "original_title"), "year", lambda card, _: card)
 SEASONS = Kind(
     "seasons",
     _season_numbers,
     ("name", "original_name"),
     "season",
-    lambda card, season: ((card["id"], season), {"season": season, "card": card}),
+    lambda card, season: {"season": season, "card": card},
 )
 KINDS = (FILMS, SEASONS)
 
@@ -457,16 +457,15 @@ class News:
                 tmdb_error = error
             if card is None:
                 continue
-            merge, item = kind.entry(card, record.tag)
             same = by_id[kind.field]
-            if merge in same:
-                same[merge][1].add(record)
+            if card["id"] in same:
+                same[card["id"]][1].add(record)
             else:
-                same[merge] = (item, record)
+                same[card["id"]] = (card, record)
         lists = {
             name: [
-                item
-                for item, _ in sorted(
+                kinds[name].entry(card, record.tag)
+                for card, record in sorted(
                     pairs.values(), key=lambda pair: (pair[1].weight, pair[1].first), reverse=True
                 )
             ]
