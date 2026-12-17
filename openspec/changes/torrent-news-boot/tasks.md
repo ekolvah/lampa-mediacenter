@@ -5,15 +5,15 @@
 
 ## 1. RED
 
-- [ ] 1.1 Заглушка в `tools/torrent_news.py`, чтобы тесты падали на проверке, а не на сборке:
+- [x] 1.1 Заглушка в `tools/torrent_news.py`, чтобы тесты падали на проверке, а не на сборке:
   `save_state` принимает `matches` и не пишет его, `load_state` возвращает третьим пустой словарь.
-- [ ] 1.2 `tests/test_torrent_news.py` по таблице ниже. Вызовы `save_state` в существующих тестах
+- [x] 1.2 `tests/test_torrent_news.py` по таблице ниже. Вызовы `save_state` в существующих тестах
   получают `matches`; `test_saved_cursor_older_than_window_clamped` сохраняет карточки обеих записей и
   проверяет списки ещё до `poll()`; `test_unaccepted_state_reads_window` получает случай
   `card_without_id` (присваивает `data["matches"]` целиком: под заглушкой поля в файле нет); `test_restart_resumes_from_saved_cursor` ждёт, что поиска «Вывоза» нет. Сверх таблицы —
   `test_state_drops_card_of_gone_record`: после первого опроса карточка фильма в файле есть,
   после второго, где коллекция пришла без его раздач, её нет.
-- [ ] 1.3 `agent-process check_red` с node ids новых тестов и тех, где изменилось ожидание (из
+- [x] 1.3 `agent-process check_red` с node ids новых тестов и тех, где изменилось ожидание (из
   `test_unaccepted_state_reads_window` — только `[card_without_id]`), коммит RED. Тесты, где
   изменился лишь вызов `save_state`, остаются зелёными и сюда не входят.
 

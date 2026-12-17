@@ -211,7 +211,12 @@ def collection_releases(torrents: dict[str, Any], now: datetime) -> dict[RecordK
     return records
 
 
-def save_state(path: Path, cursor: int, by_key: dict[str, dict[RecordKey, Releases]]) -> None:
+def save_state(
+    path: Path,
+    cursor: int,
+    by_key: dict[str, dict[RecordKey, Releases]],
+    matches: "dict[RecordKey, dict[str, Any] | NotFound]",
+) -> None:
     """Курсор и записи окна атомарно в `path` (design.md torrent-news-state, решения 1 и 3).
 
     Запись — `[вид, tag, name, original, first ISO, {трекер: sid}]`; ошибка не ловится."""
@@ -243,7 +248,9 @@ def _typed(value: Any, kind: type) -> Any:
     return value
 
 
-def load_state(path: Path) -> tuple[int, dict[str, dict[RecordKey, Releases]]] | None:
+def load_state(
+    path: Path,
+) -> tuple[int, dict[str, dict[RecordKey, Releases]], dict[RecordKey, dict[str, Any]]] | None:
     """Курсор и записи из файла этой версии скрипта или `None` (решение 4).
 
     Нет файла или другая версия — WARNING, остальное — ERROR; сервис не падает."""
@@ -278,7 +285,7 @@ def load_state(path: Path) -> tuple[int, dict[str, dict[RecordKey, Releases]]] |
         log.exception("state %s not accepted, reading the window", path)
         return None
     log.info("state loaded from %s: %d records", path, sum(map(len, by_key.values())))
-    return cursor, by_key
+    return cursor, by_key, {}
 
 
 @dataclass
@@ -326,7 +333,7 @@ class News:
         loaded = load_state(state_path) if state_path is not None else None
         if loaded is not None:
             # Курсор не раньше окна: эквивалентно чистому старту (решение 4).
-            cursor, self._by_key = loaded
+            cursor, self._by_key, _ = loaded
             self._cursor = max(cursor, to_filetime(clock() - WINDOW))
 
     def poll(self) -> float:
@@ -377,7 +384,7 @@ class News:
             self._last_ok = now
         if self._state_path is not None:
             # Вне `_lock`: запись на eMMC не задерживает `/news`; ошибка — неудачный опрос.
-            save_state(self._state_path, cursor, self._by_key)
+            save_state(self._state_path, cursor, self._by_key, self._matches)
 
     def _merged(self, now: datetime) -> dict[RecordKey, Releases]:
         """Склейка по названию через все `Key`; вышедшие из окна уходят из памяти."""
