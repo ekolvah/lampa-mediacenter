@@ -19,14 +19,14 @@
 
 ## 2. Сервис
 
-- [ ] 2.1 Карточки в `state.json` (design.md, решение 1): `save_state` пишет найденные карточки,
+- [x] 2.1 Карточки в `state.json` (design.md, решение 1): `save_state` пишет найденные карточки,
   `load_state` проверяет и возвращает их, `_merged` оставляет в `_matches` только записи окна;
   докстринги функций и модуля.
   Проверка: `pytest tests/test_torrent_news.py -k "unaccepted or drops_card or resumes or tmdb_fails or write_failure"`.
-- [ ] 2.2 Списки при старте (решение 2): конструктор собирает `_lists` через `_rebuild` только по
+- [x] 2.2 Списки при старте (решение 2): конструктор собирает `_lists` через `_rebuild` только по
   известным карточкам; `answer()` до первого удачного опроса не помечает непустые списки 2 часа от
   старта. Проверка: `pytest tests/test_torrent_news.py -k "restart or saved or empty_before_first_poll"`.
-- [ ] 2.3 Пауза повтора (решение 3) в `poll()`. Проверка: `pytest tests/test_torrent_news.py`;
+- [x] 2.3 Пауза повтора (решение 3) в `poll()`. Проверка: `pytest tests/test_torrent_news.py`;
   коммит группы.
 
 ## 3. Приставка и документ
