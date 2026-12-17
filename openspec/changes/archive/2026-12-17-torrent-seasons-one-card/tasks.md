@@ -50,7 +50,7 @@
 
 ## 5. Deliver
 
-- [ ] 5.1 `agent-process archive_change torrent-seasons-one-card`, `gh pr create --title "fix:
+- [x] 5.1 `agent-process archive_change torrent-seasons-one-card`, `gh pr create --title "fix:
   torrent-seasons-one-card" --body-file <report>` (issue — простой ссылкой), `gh pr merge <PR> --auto
   --squash`, `agent-process wait_for_pr <PR>`.
 
