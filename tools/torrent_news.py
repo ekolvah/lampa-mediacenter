@@ -554,6 +554,11 @@ class News:
         """Ответ `/news`; `stale` считается сейчас, а не опросом (решение 6)."""
         now = self._clock()
         with self._lock:
+            lists = {name: list(items) for name, items in self._lists.items()}
+            if self._last_ok is None and any(lists.values()) and now - self._started <= STALE_POLL:
+                # Списки из файла состояния: JacRed после перезагрузки поднимается позже сервиса,
+                # отказы видны в логе (design.md torrent-news-boot, решение 2).
+                return {"stale": None} | lists
             reasons = []
             if self._last_ok is None:
                 reasons.append("first poll not finished")
@@ -569,11 +574,6 @@ class News:
                     reasons.append(
                         f"no JacRed collections for over 48 h (last {last:%Y-%m-%d %H:%M} UTC)"
                     )
-            lists = {name: list(items) for name, items in self._lists.items()}
-            if self._last_ok is None and any(lists.values()) and now - self._started <= STALE_POLL:
-                # Списки из файла состояния: JacRed после перезагрузки поднимается позже сервиса,
-                # отказы видны в логе (design.md torrent-news-boot, решение 2).
-                reasons = []
             return {"stale": "; ".join(reasons) or None} | lists
 
 

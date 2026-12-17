@@ -49,7 +49,7 @@
 
 ## 4. Verify
 
-- [ ] 4.1 `/simplify`, коммит его правок; если он изменил `tools/torrent_news.py` — повторить 3.3.
+- [x] 4.1 `/simplify`, коммит его правок; если он изменил `tools/torrent_news.py` — повторить 3.3.
 - [ ] 4.2 `openspec validate --strict --all` и
   `pre-commit run --hook-stage manual --all-files --show-diff-on-failure`.
 
