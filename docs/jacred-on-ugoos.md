@@ -24,7 +24,7 @@ Jackett для этой роли не подходит: у него нет св�
 | HTTP | `http://127.0.0.1:9117` | `listenip: 127.0.0.1`, `opensync: true` |
 | Python | `/usr/bin/python3` (внутри chroot) | 3.13 из Debian 13 (`python3`, `python3-venv`, `git`) |
 | Сервис трейлеров | `/opt/trailer-search` (внутри chroot) | `trailer_service.py` + venv по [../tools/trailer-search.requirements.txt](../tools/trailer-search.requirements.txt) |
-| HTTP трейлеров | `http://127.0.0.1:9118/trailer`, `POST /report` | только loopback; `.env` с токеном GitHub |
+| HTTP трейлеров | `http://127.0.0.1:9118/trailer`, `POST /report` | только loopback; `.env` с токеном GitHub и ключами Langfuse |
 | Сервис новинок | `/opt/torrent-news` (внутри chroot) | `torrent_news.py` (только stdlib) + `.env` с ключом TMDB + `state.json` (курсор, записи окна и их карточки TMDB) |
 | HTTP новинок | `http://127.0.0.1:9119/news` | только loopback |
 
@@ -85,8 +85,11 @@ curl 'http://127.0.0.1:9118/trailer?title=Джентльмены&original_title=
 
 Токен — `GITHUB_TOKEN=<токен>` в `/opt/trailer-search/.env`. Это fine-grained PAT с правом Issues
 (read and write) только на `ekolvah/trailer-search`, создаёт его пользователь. Без токена сервис
-стартует, но пишет WARNING, а `/report` отвечает `503`. Файл в git не попадает, кладётся с компьютера,
-затем перезапуск сервиса (раздел «Запуск»):
+стартует, но пишет WARNING, а `/report` отвечает `503`.
+
+В том же `.env` лежат ключи датасета (раздел ниже). Файл в git не попадает, кладётся с компьютера,
+затем перезапуск сервиса (раздел «Запуск»). `adb push` заменяет файл целиком, поэтому в нём должны
+быть все три переменные — `GITHUB_TOKEN`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`:
 
 ```bash
 adb push .env /data/debian/opt/trailer-search/.env
@@ -94,6 +97,22 @@ adb push .env /data/debian/opt/trailer-search/.env
 
 Метку `wrong-trailer` в `ekolvah/trailer-search` создают один раз:
 `gh label create wrong-trailer --repo ekolvah/trailer-search`.
+
+### Датасет запросов `lampa-requests`
+
+После удачного поиска, которого не было в кэше, сервис в фоне добавляет запрос (`film`) и весь пул
+кандидатов (`candidates`) в датасет Langfuse `lampa-requests`, если такого запроса там ещё нет. Ответ
+`/trailer` этого не ждёт. Пустой пул не отправляется, существующий элемент не меняется. Выбранного
+ролика и `expectedOutput` в элементе нет. Поиск ради жалобы на ролик TMDB тоже пополняет датасет.
+
+Список запросов датасета сервис читает один раз, при первой отправке после старта, и заново после
+ошибки. Langfuse не ответил — ERROR в `run.log`, запрос попадёт в датасет при следующем поиске мимо
+кэша. Элемент, отправленный в архив в Langfuse, сервис после перезапуска считает отсутствующим и при
+следующем поиске добавит снова.
+
+Ключи — `LANGFUSE_PUBLIC_KEY=<ключ>` и `LANGFUSE_SECRET_KEY=<ключ>` в `/opt/trailer-search/.env`.
+Создаёт их пользователь: роль Developer, отдельно от ключей CI. Без ключей датасет не пополняется, на
+старте WARNING, остальное работает.
 
 Время открытия карточки «Зверь» (`KP.full`, замер 2026-11-16): промах кэша сервиса — ~2,8 с
 (сам поиск ~2–2,5 с, первый после загрузки ~6 с), попадание в кэш — ~0,1 с. Плагин ждёт

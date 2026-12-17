@@ -30,7 +30,7 @@
 
 ## 3. Доки
 
-- [ ] 3.1 `docs/jacred-on-ugoos.md`: что и когда уходит в `lampa-requests`, ключи
+- [x] 3.1 `docs/jacred-on-ugoos.md`: что и когда уходит в `lampa-requests`, ключи
   `LANGFUSE_PUBLIC_KEY=<ключ>` и `LANGFUSE_SECRET_KEY=<ключ>` (роль Developer, отдельно от CI, создаёт
   пользователь), `adb push .env` заменяет файл целиком — в нём должны быть все три переменные,
   архивный элемент вернётся после перезапуска. `docs/external-quotas.md`: запрос на каждые 100
