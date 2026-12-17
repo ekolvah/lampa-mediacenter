@@ -42,6 +42,10 @@ bad = [
 ]
 if bad:
     sys.exit('FAIL: /news seasons без целого season или карточки с id и name: ' + json.dumps(bad[:3], ensure_ascii=False))
+ids = [s['card']['id'] for s in seasons]
+bad = [{'season': s['season'], 'id': i, 'name': s['card']['name']} for s, i in zip(seasons, ids) if ids.count(i) > 1]
+if bad:
+    sys.exit('FAIL: /news seasons — сериал стоит несколько раз: ' + json.dumps(bad, ensure_ascii=False))
 print('ok: sync — коллекций', len(cols), 'nextread', sync['nextread'], '; /news —', len(results), 'фильмов, первый',
-      results[0]['title'], ';', len(seasons), 'сезонов, первый', seasons[0]['card']['name'], seasons[0]['season'])
+      results[0]['title'], ';', len(seasons), 'сериалов, первый', seasons[0]['card']['name'], seasons[0]['season'])
 EOF

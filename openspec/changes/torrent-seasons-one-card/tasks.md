@@ -23,12 +23,12 @@
 
 ## 2. Сервис
 
-- [ ] 2.1 `tools/torrent_news.py`: склейка по `card["id"]`, наибольший `tag` в `Releases.add()`,
+- [x] 2.1 `tools/torrent_news.py`: склейка по `card["id"]`, наибольший `tag` в `Releases.add()`,
   элемент ответа после склейки (design.md, решения 1–5); докстринги и комментарий `Kind`. Проверка:
   `python -m pytest tests/test_torrent_news.py`.
-- [ ] 2.2 `tests/live/torrent-news/service.sh`: повтор `card.id` в `seasons` — FAIL с этими записями.
+- [x] 2.2 `tests/live/torrent-news/service.sh`: повтор `card.id` в `seasons` — FAIL с этими записями.
   Проверка: `bash -n tests/live/torrent-news/service.sh`.
-- [ ] 2.3 `docs/jacred-on-ugoos.md`, «Новинки на торрентах»: в `seasons` одна запись на сериал, `season`
+- [x] 2.3 `docs/jacred-on-ugoos.md`, «Новинки на торрентах»: в `seasons` одна запись на сериал, `season`
   — наибольший из прошедших отбор. Проверка: `python scripts/ci_check.py --only links`; коммит группы.
 
 ## 3. Приставка
