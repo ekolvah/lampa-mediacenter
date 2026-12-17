@@ -43,7 +43,7 @@ from trailer_service import (  # noqa: E402
     issue_body,
     main,
     parse_report,
-    read_token,
+    read_env,
 )
 
 PICK = TrailerAnswer("J2VS_OlUJtA", "Зверь (2026)#трейлер в русской озвучке", 0.3, "ambiguous: 2")
@@ -903,12 +903,12 @@ def test_report_bad_length_is_400(service: Service, length: str) -> None:
     "text",
     ["", "OTHER=1\n", "{name}=\n", "  {name} = v1 \n", "# c\n{name}=a=b\n{name}=second\n"],
 )
-def test_read_token_matches_torrent_news_parser(tmp_path: Path, text: str) -> None:
-    # read_token — копия torrent_news.read_key (сервисы деплоятся по одному файлу в разные
+def test_read_env_matches_torrent_news_parser(tmp_path: Path, text: str) -> None:
+    # read_env — копия torrent_news.read_key (сервисы деплоятся по одному файлу в разные
     # каталоги chroot): тест держит два парсера .env одинаковыми.
     env = tmp_path / ".env"
     env.write_text(text.format(name="GITHUB_TOKEN"), encoding="utf-8")
-    token = read_token(env)
+    token = read_env(env, "GITHUB_TOKEN")
     env.write_text(text.format(name="TMDB_API_KEY"), encoding="utf-8")
     assert token == read_key(env)
 

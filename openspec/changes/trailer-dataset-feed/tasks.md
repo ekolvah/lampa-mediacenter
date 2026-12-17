@@ -16,15 +16,15 @@
 
 ## 2. Пополнение датасета
 
-- [ ] 2.1 `film_fields(query)` вынести из `issue_body`, `film_key(film)` (design.md, решение 3).
+- [x] 2.1 `film_fields(query)` вынести из `issue_body`, `film_key(film)` (design.md, решение 3).
   Проверка: `pytest tests/test_trailer_service.py -k issue_body`.
-- [ ] 2.2 `RequestDataset`, `LangfuseDataset`: страницы по 100, сверка с `totalItems`, элемент без `film`
+- [x] 2.2 `RequestDataset`, `LangfuseDataset`: страницы по 100, сверка с `totalItems`, элемент без `film`
   — WARNING, тело ответа в тексте ошибки HTTP (решения 1 и 3). Проверка: `pytest
   tests/test_trailer_dataset.py -k test_dataset`.
-- [ ] 2.3 `FeedingFinder` с одним фоновым потоком и `close()` для тестов, сброс ключей после ошибки,
+- [x] 2.3 `FeedingFinder` с одним фоновым потоком и `close()` для тестов, сброс ключей после ошибки,
   ERROR на границе потока, пустой пул — INFO (решения 2–4). Проверка: `pytest
   tests/test_trailer_dataset.py -k test_feed`.
-- [ ] 2.4 `read_env(env_path, name)` вместо `read_token` (тест парсера `.env` в `test_trailer_service.py`
+- [x] 2.4 `read_env(env_path, name)` вместо `read_token` (тест парсера `.env` в `test_trailer_service.py`
   переходит на него), `with_dataset_feed`, подключение в `main` (решение 5). Проверка:
   `pytest tests/test_trailer_dataset.py tests/test_trailer_service.py`; коммит группы.
 
