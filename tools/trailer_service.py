@@ -164,6 +164,11 @@ class Report:
     id: str
 
 
+def parse_seen(raw: str) -> tuple[TrailerQuery, str]:
+    """Тело `POST /seen`: параметры `/trailer` и досмотренный ролик (design.md, решение 2)."""
+    raise NotImplementedError
+
+
 def parse_report(raw: str) -> Report:
     """Тело `POST /report`: параметры `/trailer` и показанный ролик (design.md, решение 2)."""
     query = parse_query(raw)
@@ -352,12 +357,29 @@ class DatasetFailed(Exception):
     """Langfuse не ответил, ответил ошибкой или не тем, что ждали."""
 
 
+@dataclass(frozen=True)
+class DatasetItem:
+    """Элемент датасета: `candidates` — `input.candidates`, `expected` — `expectedOutput` или `{}`."""
+
+    id: str
+    candidates: tuple[dict[str, Any], ...]
+    expected: dict[str, Any]
+
+
 class RequestDataset(Protocol):
     def known(self) -> set[str]:
         """Ключи (`film_key`) всех запросов датасета."""
         ...
 
     def add(self, film: dict[str, Any], candidates: Sequence[dict[str, str]]) -> None: ...
+
+    def item(self, key: str) -> DatasetItem | None:
+        """Первый элемент с ключом `key`; None — такого нет."""
+        ...
+
+    def set_expected(self, item_id: str, expected: dict[str, Any]) -> None:
+        """Upsert только `expectedOutput` элемента: `input` и `metadata` Langfuse сохраняет."""
+        ...
 
 
 class LangfuseDataset:
@@ -398,6 +420,12 @@ class LangfuseDataset:
         item = {"film": film, "candidates": list(candidates)}
         self._call(DATASET_ITEMS_API, {"datasetName": DATASET, "input": item})
 
+    def item(self, key: str) -> DatasetItem | None:
+        raise NotImplementedError
+
+    def set_expected(self, item_id: str, expected: dict[str, Any]) -> None:
+        raise NotImplementedError
+
     def _call(self, url: str, payload: dict[str, Any] | None = None) -> Any:
         req = _json_request(url, {"Authorization": self._auth}, payload)
         # Без тела отказ по схеме датасета неотличим от прочих 400.
@@ -423,9 +451,15 @@ class FeedingFinder:
     Поток один: «проверить, затем добавить» идёт по очереди, и одновременные поиски не дают дубля.
     """
 
-    def __init__(self, finder: TrailerFinder, dataset: RequestDataset) -> None:
+    def __init__(
+        self,
+        finder: TrailerFinder,
+        dataset: RequestDataset,
+        has_cyrillic: Callable[[str], bool],
+    ) -> None:
         self._finder = finder
         self._dataset = dataset
+        self._has_cyrillic = has_cyrillic
         self._known: set[str] | None = None
         self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="dataset-feed")
 
@@ -436,6 +470,14 @@ class FeedingFinder:
         else:
             log.info("empty pool, request not sent to dataset: key=%r", report_key(query))
         return found
+
+    def mark_seen(self, query: TrailerQuery, video_id: str) -> None:
+        """В фоне дописать досмотренный ролик в `seen` элемента запроса (design.md, решение 3)."""
+        raise NotImplementedError
+
+    def unmark_seen(self, query: TrailerQuery, video_id: str) -> None:
+        """В фоне убрать ролик из `seen` элемента запроса (design.md, решение 4)."""
+        raise NotImplementedError
 
     def close(self) -> None:
         """Дождаться начатых отправок."""
@@ -496,10 +538,12 @@ class Reporter:
         tracker: IssueTracker,
         versions: dict[str, str],
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        marks: FeedingFinder | None = None,
     ) -> None:
         self._tracker = tracker
         self._versions = versions
         self._now = now
+        self._marks = marks
 
     def report(self, cached: CachedFinder, raw: str) -> tuple[int, dict[str, Any]]:
         try:
@@ -557,6 +601,7 @@ def build_server(
     clock: Callable[[], float],
     port: int = PORT,
     reporter: Reporter | None = None,
+    marks: FeedingFinder | None = None,
 ) -> ThreadingHTTPServer:
     cached = CachedFinder(finder, clock, CACHE_TTL_S)
 
@@ -707,16 +752,25 @@ def read_env(env_path: Path, name: str) -> str | None:
 def with_dataset_feed(
     finder: TrailerFinder,
     env_path: Path,
+    has_cyrillic: Callable[[str], bool],
     urlopen: Callable[..., Any] = urllib.request.urlopen,
-) -> TrailerFinder:
-    """Поиск с пополнением датасета; без ключей Langfuse — сам `finder` и WARNING."""
+) -> tuple[TrailerFinder, FeedingFinder | None]:
+    """Поиск с пополнением датасета и разметка просмотром; без ключей Langfuse — сам `finder`,
+    разметки нет (None) и WARNING."""
     keys = {name: read_env(env_path, name) or "" for name in LANGFUSE_KEYS}
     missing = ", ".join(name for name, value in keys.items() if not value)
     if missing:
         log.warning("no %s in %s: requests are not added to dataset %s", missing, env_path, DATASET)
-        return finder
+        return finder, None
     public_key, secret_key = keys.values()
-    return FeedingFinder(finder, LangfuseDataset(public_key, secret_key, urlopen))
+    feeding = FeedingFinder(finder, LangfuseDataset(public_key, secret_key, urlopen), has_cyrillic)
+    return feeding, feeding
+
+
+def _has_cyrillic(text: str) -> bool:
+    from trailer_search.text import has_cyrillic
+
+    return bool(has_cyrillic(text))
 
 
 def _versions() -> dict[str, str]:
@@ -750,11 +804,13 @@ def main(
     token = read_env(args.env, "GITHUB_TOKEN")
     if token is None:
         log.warning("no GITHUB_TOKEN in %s: POST /report answers 503", args.env)
+    searcher, marks = with_dataset_feed(finder or _library(), args.env, _has_cyrillic)
     server = build_server(
-        with_dataset_feed(finder or _library(), args.env),
+        searcher,
         time.monotonic,
         args.port,
-        Reporter(GithubIssues(token), _versions()) if token else None,
+        Reporter(GithubIssues(token), _versions(), marks=marks) if token else None,
+        marks,
     )
     log.info("listening on %s:%s", server.server_address[0], server.server_address[1])
     (run or _serve)(server)

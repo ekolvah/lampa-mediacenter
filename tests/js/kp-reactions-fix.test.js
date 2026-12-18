@@ -75,7 +75,7 @@ const plain = (x) => JSON.parse(JSON.stringify(x));
 // query, 'never' — ответа нет; kpdefer — ответ в calls.late. Убрать источник — drop: ['Api.sources.KP'].
 function load(over) {
   const opts = Object.assign({ genres: GENRES, movie: MOVIE, find: FOUND_MOVIE, search: NO_RESULTS, videos: VIDEOS, reactions: REACTIONS, tv: ONE_SEASON, season: NO_RESULTS, parts: HOME, pages: () => NO_RESULTS, active: null, today: TODAY, jacred: 1, news: { stale: null, results: [], seasons: [] }, open: true, history: [], appready: false, scan: [], recs: [], defer: false, drop: [], bookmarks: [], sync: true, kpsearch: [] }, over);
-  const calls = { get: [], tv: [], videos: [], reactions: [], service: [], report: [], jacred: [], news: [], warn: [], error: [], noty: [], list: [], done: [], listeners: {}, shown: [], timers: [], late: [], sets: [], routes: [], toggles: [], removes: [], visible: [], styles: [], kpsearch: [], sync: opts.sync, mains: 0 };
+  const calls = { get: [], tv: [], videos: [], reactions: [], service: [], report: [], jacred: [], news: [], warn: [], error: [], noty: [], list: [], done: [], listeners: {}, shown: [], timers: [], late: [], sets: [], routes: [], toggles: [], removes: [], visible: [], styles: [], kpsearch: [], youtube: [], marks: [], doc: {}, sync: opts.sync, mains: 0 };
   calls.fire = () => calls.timers.splice(0).forEach((t) => t.fn());
   calls.fireMs = (ms) => calls.timers.filter((t) => t.ms === ms).forEach((t) => {
     calls.timers.splice(calls.timers.indexOf(t), 1);
@@ -84,6 +84,12 @@ function load(over) {
   function Reguest() { this.ms = null; }
   Reguest.prototype.timeout = function (ms) { this.ms = ms; };
   Reguest.prototype.silent = function (url, ok, err, post) {
+    if (url === 'http://127.0.0.1:9118/seen') {
+      calls.marks.push({ url, timeout: this.ms, data: plain(post) });
+      const m = opts.mark;
+      if (m === 'never') return;
+      return m && typeof m.status === 'number' ? err(m) : ok(m);
+    }
     if (url === REPORT_URL) {
       calls.report.push({ url, timeout: this.ms, data: plain(post) });
       const r = opts.report;
@@ -224,18 +230,30 @@ function load(over) {
   const now = new Date(opts.today).getTime();
   // Число в opts.jacred — возраст базы в часах; иначе это готовый ответ /lastupdatedb.
   if (typeof opts.jacred === 'number') opts.jacred = { lastupdatedb: jacredTime(now - opts.jacred * HOUR_MS) };
+  // Часы Date.now() — calls.clock, тест двигает их сам.
+  calls.clock = now;
   class FakeDate extends Date {
     constructor(...args) { if (args.length) super(...args); else super(now); }
+    static now() { return calls.clock; }
   }
   const Maker = { Card: { Card: { onVisible() { calls.visible.push(this); } } }, map(name) { return Maker[name]; } };
   const document = {
     createElement: (tag) => ({ tag, id: '', className: '', textContent: '' }),
     getElementById: (id) => calls.styles.find((el) => el.id === id) || null,
     head: { appendChild(el) { calls.styles.push(el); } },
+    visibilityState: 'visible',
+    addEventListener(type, fn) { (calls.doc[type] = calls.doc[type] || []).push(fn); },
   };
+  // Смена видимости страницы Lampa: state и событие visibilitychange.
+  calls.visibility = (state) => {
+    document.visibilityState = state;
+    (calls.doc.visibilitychange || []).forEach((fn) => fn({ type: 'visibilitychange' }));
+  };
+  // Внешний плеер YouTube приставки: запуски с аргументами.
+  const Android = { openYoutube(...args) { calls.youtube.push(args); } };
   const randoms = (opts.random || []).slice();
   const ctx = {
-    Lampa: { Api: { sources: { KP, tmdb, cub } }, Reguest, Select, Listener, Storage, Favorite, Account, Noty, Activity, Recomends, Router, Arrays, Lang, Maker },
+    Lampa: { Api: { sources: { KP, tmdb, cub } }, Android, Reguest, Select, Listener, Storage, Favorite, Account, Noty, Activity, Recomends, Router, Arrays, Lang, Maker },
     Math: Object.assign(Object.create(Math), { random: () => (randoms.length ? randoms.shift() : 0) }),
     document,
     localStorage: { removeItem(name) { delete store[name]; } },
@@ -3387,4 +3405,85 @@ test('recs row hides opened series', () => {
   const c = home({ recs: [recShow(60), recShow(61), recShow(62)], openedSeries: [{ ids: [61], s: 2, n: 2 }] });
   assert.deepStrictEqual(recIds(row(c, REC_SERIES)).sort(), [60, 62]);
   assert.deepStrictEqual(recIdsOf(c.ctx.Lampa.Recomends.get('tv')).sort(), [60, 61, 62]);
+});
+
+// ---- Отметка просмотра трейлера (spec kp-card-trailers, «Отметка просмотра трейлера») ----
+
+// Выдуманная KP-карточка: ролик сервиса первым в «Трейлеры», en-ролик TMDB следом.
+const QUIET = { imdb_id: '', type: 'movie', title: 'Тихий маяк', original_title: 'The Quiet Lighthouse', release_date: '2025', id: 100001, source: 'KP' };
+const QUIET_TMDB = { id: 900001, title: 'Тихий маяк', original_title: 'The Quiet Lighthouse', release_date: '2025-05-01' };
+const QUIET_VIDEOS = { results: [{ key: 'fake-en-1', site: 'YouTube', type: 'Trailer', iso_639_1: 'en', name: 'The Quiet Lighthouse | Trailer', published_at: '2025-04-01T10:00:00.000Z' }] };
+const QUIET_PICK = { video_id: 'fake-video-1', title: 'Тихий маяк — трейлер', confidence: 0.9, reason: 'ru language' };
+const QUIET_CARD = { movie: QUIET, search: { results: [QUIET_TMDB] }, videos: QUIET_VIDEOS, service: QUIET_PICK };
+const QUIET_QUERY = { title: 'Тихий маяк', original_title: 'The Quiet Lighthouse', year: '2025', series: 0 };
+const SEC = 1000;
+
+// Запуск ролика id, уход в фон через hideMs и возврат через awayMs.
+function watch(c, id, hideMs, awayMs) {
+  c.ctx.Lampa.Android.openYoutube(id);
+  c.clock += hideMs;
+  c.visibility('hidden');
+  c.clock += awayMs;
+  c.visibility('visible');
+}
+
+test('отметка: ролик вне Lampa ≥ 60 с — POST /seen с запросом карточки', () => {
+  const c = load({ ...QUIET_CARD, mark: {} });
+  assert.ok(reportItem(menu(c, { source: 'KP', id: 100001 })), 'карточка собрана');
+  watch(c, 'fake-video-1', 0.2 * SEC, 61 * SEC);
+  assert.deepStrictEqual(plain(c.youtube), [['fake-video-1']]);
+  assert.strictEqual(c.marks.length, 1);
+  assert.strictEqual(c.marks[0].timeout, 25000);
+  assert.deepStrictEqual(c.marks[0].data, { ...QUIET_QUERY, video_id: 'fake-video-1' });
+  // Возврат сбросил запуск: следующий уход в фон без нового запуска отметки не даёт.
+  c.visibility('hidden');
+  c.clock += 120 * SEC;
+  c.visibility('visible');
+  assert.strictEqual(c.marks.length, 1);
+  assert.deepStrictEqual(c.warn, []);
+});
+
+test('отметка: возврат через 30 с — без /seen', () => {
+  const c = load({ ...QUIET_CARD, mark: {} });
+  assert.ok(reportItem(menu(c, { source: 'KP', id: 100001 })), 'карточка собрана');
+  watch(c, 'fake-video-1', 0.2 * SEC, 30 * SEC);
+  assert.strictEqual(c.youtube.length, 1);
+  assert.deepStrictEqual(c.marks, []);
+});
+
+test('отметка: фон позже 10 с после запуска — без /seen', () => {
+  const c = load({ ...QUIET_CARD, mark: {} });
+  assert.ok(reportItem(menu(c, { source: 'KP', id: 100001 })), 'карточка собрана');
+  watch(c, 'fake-video-1', 11 * SEC, 120 * SEC);
+  assert.strictEqual(c.youtube.length, 1);
+  assert.deepStrictEqual(c.marks, []);
+});
+
+test('отметка: запуск до первой карточки — плеер открыт, без /seen', () => {
+  const c = load({ ...QUIET_CARD, open: false, mark: {} });
+  watch(c, 'fake-video-1', 0.2 * SEC, 61 * SEC);
+  assert.deepStrictEqual(plain(c.youtube), [['fake-video-1']]);
+  assert.deepStrictEqual(c.marks, []);
+  assert.deepStrictEqual([c.warn, c.error], [[], []]);
+});
+
+test('отметка: отказ сервиса — console.warn без Noty', () => {
+  const failures = [
+    [{ status: 503, statusText: 'error', responseJSON: { error: 'no dataset' } }, 'HTTP 503'],
+    [{ status: 0, statusText: 'timeout' }, 'timeout'],
+  ];
+  for (const [mark, needle] of failures) {
+    const c = load({ ...QUIET_CARD, mark });
+    watch(c, 'fake-video-1', 0.2 * SEC, 61 * SEC);
+    assert.strictEqual(c.marks.length, 1, needle);
+    assert.ok(warnedWith(c, 'Тихий маяк', needle), JSON.stringify(c.warn));
+    assert.deepStrictEqual(c.noty, []);
+  }
+});
+
+test('отметка: без Android.openYoutube — одно предупреждение', () => {
+  const c = load({ ...QUIET_CARD, drop: ['Android.openYoutube'] });
+  assertWarned(c, 'openYoutube');
+  assert.strictEqual(c.done.length, 1);
+  assert.strictEqual(c.ctx.Lampa.Android.openYoutube, undefined);
 });

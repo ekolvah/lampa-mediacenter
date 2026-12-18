@@ -5,20 +5,20 @@
 
 ## 1. RED
 
-- [ ] 1.1 `tools/trailer_service.py`: заглушки с `NotImplementedError` для `DatasetItem`,
+- [x] 1.1 `tools/trailer_service.py`: заглушки с `NotImplementedError` для `DatasetItem`,
   `parse_seen`, `FeedingFinder.mark_seen`/`unmark_seen`, `LangfuseDataset.item`/`set_expected`; новые
   параметры `has_cyrillic` (`FeedingFinder`, `with_dataset_feed`), `marks` (`build_server`,
   `Reporter`), `with_dataset_feed` возвращает пару. Иначе тесты падают на импорте, и RED не засчитывается.
-- [ ] 1.2 `tests/test_trailer_dataset.py`: `FakeDataset` хранит элементы с `id`, `candidates` и
+- [x] 1.2 `tests/test_trailer_dataset.py`: `FakeDataset` хранит элементы с `id`, `candidates` и
   `expected` и пишет вызовы `set_expected`; HTTP и жалоба идут через настоящий `FeedingFinder` над
   `FakeDataset`; `FakeTracker` и `post()` — импортом из `tests/test_trailer_service.py`, не копией. Тесты сервиса по таблице «Scenario → test map». Названия и id
   роликов вымышленные: репозиторий публичный.
-- [ ] 1.3 `tests/js/kp-reactions-fix.test.js`: двойники `Lampa.Android.openYoutube` (пишет вызовы в
+- [x] 1.3 `tests/js/kp-reactions-fix.test.js`: двойники `Lampa.Android.openYoutube` (пишет вызовы в
   `calls`), `document.addEventListener` и `document.visibilityState`, `FakeDate.now()` от
   изменяемых часов `calls.clock` — расширение имеющихся `FakeDate` и `document`; ветка `/seen` в
   двойнике `Reguest.silent` рядом с `REPORT_URL` (иначе запрос молча получит ответ `/trailer`);
   `opts.drop` убирает `Android.openYoutube`. Тесты плагина по таблице.
-- [ ] 1.4 `check_red` получает точные node id новых тестов из таблицы (уже зелёные тесты файла не
+- [x] 1.4 `check_red` получает точные node id новых тестов из таблицы (уже зелёные тесты файла не
   передавать — с ними RED не засчитается; шаблонов pytest в node id не понимает, фигурные скобки
   раскрывает bash):
   `agent-process check_red tests/test_trailer_dataset.py::{test_mark_adds_seen,test_mark_skips_already_seen,test_mark_skips_no_cyrillic,test_mark_skips_not_in_pool,test_mark_skips_owner_label,test_mark_missing_item_warns,test_mark_after_feed_sees_new_item,test_mark_failure_logged,test_unmark_keeps_owner_labels_and_empty_seen,test_unmark_not_seen_writes_nothing,test_report_unmarks_whatever_outcome,test_dataset_item_finds_by_film,test_dataset_item_duplicate_warns,test_dataset_set_expected_posts_id_and_expected_only,test_seen_bad_request,test_seen_without_marks_503,test_seen_cors} tests/test_plugin_js.py::test_plugin_js`.
