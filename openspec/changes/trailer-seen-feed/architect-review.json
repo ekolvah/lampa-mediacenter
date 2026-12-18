@@ -1,0 +1,41 @@
+{
+  "verdict": "approve",
+  "round": 3,
+  "reviewer": "architect-reviewer",
+  "reasoning": "Все находки раундов 1–2 закрыты: каждый сценарий спеков имеет тест, RED-шаг 1.4 передаёт check_red точные node id 17 новых тестов, каждый из которых красен на заглушках 1.1, а дизайн опирается на живые наблюдения и документацию Langfuse.",
+  "classes": {
+    "simpler": {
+      "evidence": "Без изменений с раунда 1: отвергнуты запись seen без проверок сервиса (trailer-search роняет загрузку набора на id вне пула), синхронная запись (плагин ждал бы Langfuse, решение 2), копия регулярки has_cyrillic (решение 3), GET …/{id} и кэш элементов (решение 3, альтернативы), перехват клика и сверка карточки (решение 1, альтернативы). Правка решения 1 (исходный openYoutube вызывается всегда, запуск запоминается только при lastReport) не добавляет механизма.",
+      "result": "ok"
+    },
+    "map": {
+      "evidence": "Ответ на находку раунда 1 проверен: в specs/kp-card-trailers/spec.md требование покрывает запуск до первой карточки и сценарий «Запуск без собранной карточки»; design.md решение 1 — обёртка всегда вызывает оригинал и запоминает запуск только при lastReport (null до первой карточки и когда в последнем списке нет роликов, plugins/kp-reactions-fix.js:549, 575); tasks.md 3.1 и строка карты есть. Все 10 сценариев «Пополнение», 13 — «Разметка просмотром» и 6 — «Отметка просмотра трейлера» стоят в «Scenario → test map», у каждого есть тест.",
+      "result": "ok"
+    },
+    "red": {
+      "evidence": "Ответ на находку раунда 2 проверен. (а) 1.4 передаёт check_red точные node id через фигурные скобки bash, которые bash раскрывает в отдельные аргументы до запуска check_red. В списке ровно 17 новых тестов сервиса из карты (8 test_mark_*, 2 test_unmark_*, test_report_unmarks_whatever_outcome, 2 test_dataset_item_*, test_dataset_set_expected_posts_id_and_expected_only, test_seen_bad_request, test_seen_without_marks_503, test_seen_cors) плюс tests/test_plugin_js.py::test_plugin_js; ни одно имя не совпадает с существующими тестами tests/test_trailer_dataset.py. (б) test_seen_cors проверяет код 202/400/503 вместе с заголовком, поэтому ответ 404 при отсутствующем маршруте (tools/trailer_service.py:597, 603–609) его не пропускает. На заглушках NotImplementedError из 1.1 красны все 17: test_mark_*/test_unmark_*/test_dataset_item_*/set_expected падают на заглушке, test_report_unmarks_* — Reporter ещё не снимает отметку, test_seen_* — маршрута нет, ответ 404. test_plugin_js красен, пока красен любой новый JS-тест.",
+      "result": "ok"
+    },
+    "platform": {
+      "evidence": "Без изменений с раунда 1: visibilitychange hidden/visible, остановка таймеров в фоне, перехват Lampa.Android.openYoutube обёрткой — живое наблюдение с временами (proposal, Why); upsert по id — страница data model Langfuse; сохранение не переданных полей — mergeItemData в dataset-items.ts и discussion 11751; устаревший GET …/{id} — issue 17627; схема seen — trailer-search PR 45; has_cyrillic — trailer_search v0.3.2. Новое поведение (lastReport null до первой карточки) прочитано в plugins/kp-reactions-fix.js:549, 575.",
+      "result": "ok"
+    },
+    "replaced": {
+      "evidence": "Ослаблен инвариант «Пополнение MUST NOT менять существующий элемент»: теперь элемент меняет разметка. design.md, Risks: гонка чтение→запись принята, условной записи у Langfuse нет; правило 2 `_mark` не пишет при `correct`; пополнение по-прежнему не трогает элементы (test_feed_skips_known_request). Новый вход has_cyrillic — инъекция параметром, в проде импорт при вызове, отказ — ERROR на границе потока (решение 3). Снятых проверок нет.",
+      "result": "ok"
+    },
+    "catcher": {
+      "evidence": "Сбой Langfuse при отметке и снятии — log.exception с report_key на границе потока dataset-feed → run.log (решение 3, test_mark_failure_logged). Исчезновение openYoutube — console.warn при старте и tests/live/kp-trailers/preflight.js, который запускает 6.2 через tests/live/kp-trailers.sh. Сквозной путь плагин→сервис→Langfuse — ручная проверка 6.2 до merge. Исключение в учёте запуска больше не мешает запуску ролика: оригинал вызывается всегда (решение 1).",
+      "result": "ok"
+    },
+    "length": {
+      "evidence": "Ответ на находку раунда 1 проверен: «даже при `correct` и при ответе `409`, `410` или `502`» (~10 слов) — test_unmark_keeps_owner_labels_and_empty_seen (correct, trap, пустой seen) и test_report_unmarks_whatever_outcome с параметрами 409, 410, 502; 502 идёт через FakeTracker с TrackerFailed (как test_report_tracker_failure_502_logged). kp-card-trailers «Отметка просмотра трейлера» (~95 слов): окно 10 с, порог 60 с, запуск тем же вызовом, запуск до первой карточки без /seen, warn без Noty, отсутствие openYoutube — 6 тестов. «Разметка просмотром» (~150 слов): 202, правила по порядку, порядок после пополнения, только expectedOutput, 400/503/CORS, ERROR — 13 сценариев, ~19 тестов. Изменённая фраза «Пополнение» (~8 слов) — прежние тесты.",
+      "result": "ok"
+    },
+    "bespoke": {
+      "evidence": "design.md «## Standard approach»: Page Visibility API (MDN) как единственный доступный сигнал, YouTube IFrame API отвергнут для внешнего плеера; upsert Langfuse и чтение списка по документации и лимит API; implicit feedback по схеме trailer-search PR 45. Дизайн следует стандарту там, где он применим. Новых скриптов и проверок план не добавляет.",
+      "result": "ok"
+    }
+  },
+  "scenario_coverage": []
+}
