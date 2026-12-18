@@ -1,7 +1,8 @@
 """Тесты пополнения датасета запросов Langfuse — tools/trailer_service.py
 (spec trailer-search-service, требование «Пополнение датасета запросов»).
 
-Langfuse и YouTube не нужны: датасет, `urlopen` и поиск — двойники в памяти. Фильмы и id роликов
+Langfuse и YouTube не нужны: датасет, `urlopen` и поиск — двойники в памяти. Разметка просмотром
+(требование «Разметка просмотром») идёт через настоящий `FeedingFinder` над `FakeDataset`. Фильмы и id роликов
 вымышленные: настоящих запросов приставки здесь быть не должно.
 """
 
@@ -10,6 +11,7 @@ import http.client
 import io
 import json
 import logging
+import re
 import sys
 import threading
 import urllib.error
@@ -25,13 +27,17 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 
+from test_trailer_service import NOW, VERSIONS, Clock, FakeFinder, FakeTracker, Service, post
 from trailer_service import (  # noqa: E402
     BadRequest,
     DatasetFailed,
+    DatasetItem,
     FeedingFinder,
     Found,
     LangfuseDataset,
+    Reporter,
     SearchFailed,
+    TrackerFailed,
     TrailerAnswer,
     TrailerFinder,
     TrailerQuery,
@@ -104,22 +110,34 @@ class StubFinder:
         return self.answer
 
 
-class FakeDataset:
-    """Датасет в памяти: `known_failures` и `add_failures` бросаются по очереди (None — вызов
-    проходит), `gate` — `known` отвечает, только когда событие взведено."""
+def has_cyrillic(text: str) -> bool:
+    return re.search("[а-яё]", text, re.IGNORECASE) is not None
 
-    def __init__(
+
+class FakeDataset:
+    """Датасет в памяти: элемент `n` — `items[n]` и `expected[n]` с id `item-n`; `*_failures`
+    бросаются по очереди (None — вызов проходит), `gate` — `known` отвечает, только когда событие
+    взведено. `writes` — вызовы `set_expected`, `lookups` — вызовы `item`."""
+
+    def __init__(  # noqa: PLR0913 — у каждого метода двойника своя очередь сбоев
         self,
         films: Sequence[dict[str, Any]] = (),
         known_failures: Sequence[Exception | None] = (),
         add_failures: Sequence[Exception | None] = (),
         gate: threading.Event | None = None,
+        item_failures: Sequence[Exception | None] = (),
+        set_failures: Sequence[Exception | None] = (),
     ) -> None:
         self.items: list[tuple[dict[str, Any], list[dict[str, str]]]] = [(f, []) for f in films]
+        self.expected: list[dict[str, Any]] = [{} for _ in films]
         self.known_failures = list(known_failures)
         self.add_failures = list(add_failures)
+        self.item_failures = list(item_failures)
+        self.set_failures = list(set_failures)
         self.gate = gate
         self.reads = 0
+        self.lookups = 0
+        self.writes: list[tuple[str, dict[str, Any]]] = []
 
     def known(self) -> set[str]:
         self.reads += 1
@@ -131,6 +149,20 @@ class FakeDataset:
     def add(self, film: dict[str, Any], candidates: Sequence[dict[str, str]]) -> None:
         self._fail(self.add_failures)
         self.items.append((film, list(candidates)))
+        self.expected.append({})
+
+    def item(self, key: str) -> DatasetItem | None:
+        self.lookups += 1
+        self._fail(self.item_failures)
+        for n, (film, candidates) in enumerate(self.items):
+            if film_key(film) == key:
+                return DatasetItem(f"item-{n}", tuple(candidates), dict(self.expected[n]))
+        return None
+
+    def set_expected(self, item_id: str, expected: dict[str, Any]) -> None:
+        self._fail(self.set_failures)
+        self.writes.append((item_id, expected))
+        self.expected[int(item_id.removeprefix("item-"))] = expected
 
     @staticmethod
     def _fail(failures: list[Exception | None]) -> None:
@@ -142,9 +174,23 @@ class FakeDataset:
         return [film for film, _ in self.items]
 
 
+def pooled(
+    expected: dict[str, Any] | None = None,
+    item_failures: Sequence[Exception | None] = (),
+    set_failures: Sequence[Exception | None] = (),
+) -> FakeDataset:
+    """Датасет с одним элементом: запрос QUERY, пул POOL, `expectedOutput` — `expected`."""
+    dataset = FakeDataset(item_failures=item_failures, set_failures=set_failures)
+    dataset.items.append((FILM, list(POOL)))
+    dataset.expected.append(expected or {})
+    return dataset
+
+
 @contextmanager
-def serving(finder: TrailerFinder) -> Iterator[str]:
-    server = build_server(finder, lambda: 0.0, port=0)
+def serving(
+    finder: TrailerFinder, marks: FeedingFinder | None = None, reporter: Reporter | None = None
+) -> Iterator[str]:
+    server = build_server(finder, lambda: 0.0, port=0, reporter=reporter, marks=marks)
     threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
     try:
         yield f"http://127.0.0.1:{server.server_address[1]}"
@@ -170,7 +216,7 @@ def messages(caplog: pytest.LogCaptureFixture, level: int) -> list[str]:
 
 def test_feed_adds_new_request() -> None:
     dataset = FakeDataset([OTHER_FILM])
-    feed = FeedingFinder(StubFinder(FOUND), dataset)
+    feed = FeedingFinder(StubFinder(FOUND), dataset, has_cyrillic)
     with serving(feed) as base:
         status, body = get(base + path_of(QUERY))
         # Второй ответ — из кэша: до датасета он не доходит.
@@ -183,7 +229,7 @@ def test_feed_adds_new_request() -> None:
 def test_feed_skips_known_request() -> None:
     # Новый FeedingFinder — это перезапущенный сервис: ключи он берёт из датасета.
     dataset = FakeDataset([FILM])
-    feed = FeedingFinder(StubFinder(FOUND), dataset)
+    feed = FeedingFinder(StubFinder(FOUND), dataset, has_cyrillic)
     assert feed.find(QUERY) == FOUND
     feed.close()
     assert dataset.items == [(FILM, [])]
@@ -191,7 +237,7 @@ def test_feed_skips_known_request() -> None:
 
 def test_feed_parallel_misses_add_one_item() -> None:
     dataset = FakeDataset()
-    feed = FeedingFinder(StubFinder(FOUND, threading.Barrier(2)), dataset)
+    feed = FeedingFinder(StubFinder(FOUND, threading.Barrier(2)), dataset, has_cyrillic)
     answers: list[tuple[int, Any]] = []
     with serving(feed) as base:
         threads = [
@@ -209,7 +255,7 @@ def test_feed_parallel_misses_add_one_item() -> None:
 
 def test_feed_season_and_type_are_new_requests() -> None:
     dataset = FakeDataset([FILM])
-    feed = FeedingFinder(StubFinder(FOUND), dataset)
+    feed = FeedingFinder(StubFinder(FOUND), dataset, has_cyrillic)
     title, original, year = QUERY.title, QUERY.original_title, QUERY.year
     feed.find(TrailerQuery(title, original, year, series=True))
     feed.find(TrailerQuery(title, original, year, season=2, series=True))
@@ -226,7 +272,7 @@ def test_feed_season_and_type_are_new_requests() -> None:
 
 def test_feed_skips_empty_pool(caplog: pytest.LogCaptureFixture) -> None:
     dataset = FakeDataset()
-    feed = FeedingFinder(StubFinder(EMPTY), dataset)
+    feed = FeedingFinder(StubFinder(EMPTY), dataset, has_cyrillic)
     with caplog.at_level(logging.INFO):
         assert feed.find(QUERY) == EMPTY
         feed.close()
@@ -239,7 +285,7 @@ def test_feed_skips_empty_pool(caplog: pytest.LogCaptureFixture) -> None:
 )
 def test_feed_search_error_sends_nothing(failure: Exception, status: int) -> None:
     dataset = FakeDataset()
-    feed = FeedingFinder(StubFinder(failure), dataset)
+    feed = FeedingFinder(StubFinder(failure), dataset, has_cyrillic)
     with serving(feed) as base:
         assert get(base + path_of(QUERY))[0] == status
     feed.close()
@@ -249,7 +295,7 @@ def test_feed_search_error_sends_nothing(failure: Exception, status: int) -> Non
 def test_feed_answer_does_not_wait() -> None:
     gate = threading.Event()
     dataset = FakeDataset(gate=gate)
-    feed = FeedingFinder(StubFinder(FOUND), dataset)
+    feed = FeedingFinder(StubFinder(FOUND), dataset, has_cyrillic)
     try:
         with serving(feed) as base:
             status, body = get(base + path_of(QUERY))
@@ -274,7 +320,7 @@ def test_feed_answer_does_not_wait() -> None:
 def test_feed_failure_logged_answer_ok(
     dataset: FakeDataset, caplog: pytest.LogCaptureFixture
 ) -> None:
-    feed = FeedingFinder(StubFinder(FOUND), dataset)
+    feed = FeedingFinder(StubFinder(FOUND), dataset, has_cyrillic)
     with serving(feed) as base, caplog.at_level(logging.ERROR):
         status, body = get(base + path_of(QUERY))
         feed.close()
@@ -287,7 +333,7 @@ def test_feed_failure_logged_answer_ok(
 def test_feed_rereads_known_after_failure() -> None:
     # Таймаут POST: элемент мог создаться, поэтому старым ключам верить нельзя.
     dataset = FakeDataset(add_failures=[None, DatasetFailed("timed out")])
-    feed = FeedingFinder(StubFinder(FOUND), dataset)
+    feed = FeedingFinder(StubFinder(FOUND), dataset, has_cyrillic)
     for query in (QUERY, OTHER, QUERY, OTHER, OTHER):
         feed.find(query)
     feed.close()
@@ -426,12 +472,13 @@ def test_with_dataset_feed_no_keys_warns(
         env.write_text(content, encoding="utf-8")
     urlopen = FakeUrlopen()
     with caplog.at_level(logging.WARNING):
-        finder = with_dataset_feed(StubFinder(FOUND), env, urlopen)
+        finder, marks = with_dataset_feed(StubFinder(FOUND), env, has_cyrillic, urlopen)
     [warning] = messages(caplog, logging.WARNING)
     assert all(name in warning for name in missing)
     assert not any(name in warning for name in present)
     assert "-fake" not in warning
     assert finder.find(QUERY) == FOUND
+    assert marks is None
     assert urlopen.requests == []
 
 
@@ -440,9 +487,10 @@ def test_with_dataset_feed_keys_send(tmp_path: Path, caplog: pytest.LogCaptureFi
     env.write_text(f"GITHUB_TOKEN=<токен>\n{PUBLIC}=pk-fake\n{SECRET}=sk-fake\n", encoding="utf-8")
     urlopen = FakeUrlopen(page([], 0), {"id": "new-item"})
     with caplog.at_level(logging.WARNING):
-        finder = with_dataset_feed(StubFinder(FOUND), env, urlopen)
+        finder, marks = with_dataset_feed(StubFinder(FOUND), env, has_cyrillic, urlopen)
         assert finder.find(QUERY) == FOUND
         assert isinstance(finder, FeedingFinder)
+        assert marks is finder
         finder.close()
     assert messages(caplog, logging.WARNING) == []
     assert [req.get_method() for req in urlopen.requests] == ["GET", "POST"]
@@ -457,3 +505,254 @@ def test_main_without_langfuse_keys_warns(tmp_path: Path, caplog: pytest.LogCapt
             run=lambda s: s.server_close(),
         )
     assert any(PUBLIC in m and SECRET in m for m in messages(caplog, logging.WARNING))
+
+
+# --- Разметка просмотром: POST /seen и снятие отметки жалобой
+
+SEEN = {
+    "title": "Тихий маяк",
+    "original_title": "The Quiet Lighthouse",
+    "year": "2031",
+    "series": "0",
+    "video_id": "fake-video-1",
+}
+KEY = "Тихий маяк|The Quiet Lighthouse|2031||0"
+REPORT = SEEN | {"shown": "service", "tmdb_videos": "[]", "source": "KP", "id": "100001"}
+
+
+def post_to(base: str, path: str, fields: dict[str, str]) -> tuple[int, Any]:
+    return post(Service(FakeFinder(), Clock(), base), path, fields)
+
+
+def mark(dataset: FakeDataset, fields: dict[str, str]) -> int:
+    """`POST /seen` к сервису с разметкой над `dataset`; возвращается после всех записей."""
+    feed = FeedingFinder(StubFinder(FOUND), dataset, has_cyrillic)
+    with serving(feed, marks=feed) as base:
+        status, _ = post_to(base, "/seen", fields)
+    feed.close()
+    return status
+
+
+@pytest.mark.parametrize(
+    ("expected", "written"),
+    [
+        ({}, {"seen": ["fake-video-1"]}),
+        (
+            {"seen": ["fake-video-3"], "note": "n"},
+            {"seen": ["fake-video-3", "fake-video-1"], "note": "n"},
+        ),
+    ],
+    ids=["first", "appended"],
+)
+def test_mark_adds_seen(expected: dict[str, Any], written: dict[str, Any]) -> None:
+    dataset = pooled(expected)
+    assert mark(dataset, SEEN) == 202
+    assert dataset.writes == [("item-0", written)]
+    assert dataset.items == [(FILM, list(POOL))]
+
+
+def skipped(caplog: pytest.LogCaptureFixture, dataset: FakeDataset, video_id: str) -> list[str]:
+    with caplog.at_level(logging.INFO):
+        assert mark(dataset, SEEN | {"video_id": video_id}) == 202
+    assert dataset.writes == []
+    return messages(caplog, logging.INFO)
+
+
+def test_mark_skips_already_seen(caplog: pytest.LogCaptureFixture) -> None:
+    infos = skipped(caplog, pooled({"seen": ["fake-video-1"]}), "fake-video-1")
+    assert any("already seen" in m and KEY in m for m in infos), infos
+
+
+def test_mark_skips_no_cyrillic(caplog: pytest.LogCaptureFixture) -> None:
+    infos = skipped(caplog, pooled(), "fake-video-2")
+    assert any("no cyrillic" in m and KEY in m for m in infos), infos
+
+
+def test_mark_skips_not_in_pool(caplog: pytest.LogCaptureFixture) -> None:
+    infos = skipped(caplog, pooled(), "fake-video-3")
+    assert any("not in pool" in m and KEY in m for m in infos), infos
+
+
+def test_mark_skips_owner_label(caplog: pytest.LogCaptureFixture) -> None:
+    infos = skipped(caplog, pooled({"correct": "fake-video-2", "seen": []}), "fake-video-1")
+    assert any("owner label" in m and KEY in m for m in infos), infos
+
+
+def test_mark_missing_item_warns(caplog: pytest.LogCaptureFixture) -> None:
+    dataset = FakeDataset([OTHER_FILM])
+    with caplog.at_level(logging.WARNING):
+        assert mark(dataset, SEEN) == 202
+    assert dataset.writes == []
+    [warning] = messages(caplog, logging.WARNING)
+    assert KEY in warning
+
+
+def test_mark_after_feed_sees_new_item() -> None:
+    gate = threading.Event()
+    dataset = FakeDataset(gate=gate)
+    feed = FeedingFinder(StubFinder(FOUND), dataset, has_cyrillic)
+    try:
+        with serving(feed, marks=feed) as base:
+            assert get(base + path_of(QUERY))[0] == 200
+            assert post_to(base, "/seen", SEEN)[0] == 202
+    finally:
+        gate.set()
+        feed.close()
+    assert dataset.films() == [FILM]
+    assert dataset.writes == [("item-0", {"seen": ["fake-video-1"]})]
+
+
+@pytest.mark.parametrize(
+    "dataset",
+    [
+        pooled(item_failures=[DatasetFailed("HTTP 500")]),
+        pooled(set_failures=[DatasetFailed("timed out")]),
+    ],
+    ids=["read", "write"],
+)
+def test_mark_failure_logged(dataset: FakeDataset, caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.ERROR):
+        assert mark(dataset, SEEN) == 202
+    assert dataset.writes == []
+    [error] = messages(caplog, logging.ERROR)
+    assert KEY in error
+
+
+def test_unmark_keeps_owner_labels_and_empty_seen() -> None:
+    owner = {"correct": "fake-video-2", "trap": ["fake-video-1"]}
+    dataset = pooled(owner | {"seen": ["fake-video-1"]})
+    feed = FeedingFinder(StubFinder(FOUND), dataset, has_cyrillic)
+    feed.unmark_seen(QUERY, "fake-video-1")
+    feed.close()
+    assert dataset.writes == [("item-0", owner | {"seen": []})]
+
+
+@pytest.mark.parametrize(
+    "dataset",
+    [pooled({"seen": ["fake-video-2"]}), pooled(), FakeDataset()],
+    ids=["other-seen", "no-label", "no-item"],
+)
+def test_unmark_not_seen_writes_nothing(dataset: FakeDataset) -> None:
+    feed = FeedingFinder(StubFinder(FOUND), dataset, has_cyrillic)
+    feed.unmark_seen(QUERY, "fake-video-1")
+    feed.close()
+    assert dataset.writes == []
+
+
+@pytest.mark.parametrize(
+    ("video_id", "warm", "tracker", "status"),
+    [
+        ("fake-video-2", True, FakeTracker(), 409),
+        ("fake-video-1", False, FakeTracker(), 410),
+        ("fake-video-1", True, FakeTracker(fail=TrackerFailed("HTTP 500 from GitHub")), 502),
+    ],
+    ids=["409", "410", "502"],
+)
+def test_report_unmarks_whatever_outcome(
+    video_id: str, warm: bool, tracker: FakeTracker, status: int
+) -> None:
+    seen = ["fake-video-1", "fake-video-2"]
+    dataset = pooled({"correct": "fake-video-1", "seen": seen})
+    feed = FeedingFinder(StubFinder(FOUND), dataset, has_cyrillic)
+    reporter = Reporter(tracker, VERSIONS, lambda: NOW, marks=feed)
+    with serving(feed, marks=feed, reporter=reporter) as base:
+        if warm:
+            assert get(base + path_of(QUERY))[0] == 200
+        assert post_to(base, "/report", REPORT | {"video_id": video_id})[0] == status
+    feed.close()
+    kept = [seen_id for seen_id in seen if seen_id != video_id]
+    assert dataset.writes == [("item-0", {"correct": "fake-video-1", "seen": kept})]
+
+
+def without(name: str) -> dict[str, str]:
+    return {key: value for key, value in SEEN.items() if key != name}
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [without("title"), without("video_id"), SEEN | {"year": "abc"}],
+    ids=["no-title", "no-video-id", "bad-year"],
+)
+def test_seen_bad_request(fields: dict[str, str]) -> None:
+    dataset = pooled()
+    assert mark(dataset, fields) == 400
+    assert (dataset.reads, dataset.lookups, dataset.writes) == (0, 0, [])
+
+
+def test_seen_without_marks_503(tmp_path: Path) -> None:
+    finder, marks = with_dataset_feed(
+        StubFinder(FOUND), tmp_path / "service.env", has_cyrillic, FakeUrlopen()
+    )
+    assert marks is None
+    with serving(finder, marks=marks) as base:
+        assert post_to(base, "/seen", SEEN) == (503, {"error": "no dataset"})
+
+
+def seen_cors(base: str, fields: dict[str, str]) -> tuple[int, str | None]:
+    req = urllib.request.Request(
+        base + "/seen",
+        data=urllib.parse.urlencode(fields).encode(),
+        headers={"Origin": "http://lampa.mx"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            return resp.status, resp.headers["Access-Control-Allow-Origin"]
+    except urllib.error.HTTPError as err:
+        return err.code, err.headers["Access-Control-Allow-Origin"]
+
+
+@pytest.mark.parametrize(
+    ("with_marks", "fields", "status"),
+    [(True, SEEN, 202), (True, without("video_id"), 400), (False, SEEN, 503)],
+    ids=["202", "400", "503"],
+)
+def test_seen_cors(with_marks: bool, fields: dict[str, str], status: int) -> None:
+    feed = FeedingFinder(StubFinder(FOUND), pooled(), has_cyrillic)
+    with serving(feed, marks=feed if with_marks else None) as base:
+        assert seen_cors(base, fields) == (status, "*")
+    feed.close()
+
+
+# --- LangfuseDataset: чтение элемента и запись expectedOutput
+
+
+def test_dataset_item_finds_by_film() -> None:
+    items = [item(n) for n in range(150)]
+    items[120] = item(120) | {"expectedOutput": {"seen": ["fake-video-1"]}}
+    items[120]["input"]["candidates"] = [POOL[0]]
+    items[7] = item(7) | {"expectedOutput": None}
+    pages = [page(items[:100], 150), page(items[100:], 150)]
+    dataset = LangfuseDataset("pk-fake", "sk-fake", FakeUrlopen(*pages * 3))
+    assert dataset.item(film_key(film_n(120))) == DatasetItem(
+        "item-120", (POOL[0],), {"seen": ["fake-video-1"]}
+    )
+    assert dataset.item(film_key(film_n(7))) == DatasetItem("item-7", (), {})
+    assert dataset.item(film_key(film_n(150))) is None
+    incomplete = FakeUrlopen(page([item(1)], 2), page([], 2))
+    with pytest.raises(DatasetFailed, match="1 of 2"):
+        LangfuseDataset("pk-fake", "sk-fake", incomplete).item(film_key(film_n(1)))
+
+
+def test_dataset_item_duplicate_warns(caplog: pytest.LogCaptureFixture) -> None:
+    second = item(1) | {"id": "item-dup", "expectedOutput": {"seen": []}}
+    urlopen = FakeUrlopen(page([item(1), second], 2))
+    with caplog.at_level(logging.WARNING):
+        found = LangfuseDataset("pk-fake", "sk-fake", urlopen).item(film_key(film_n(1)))
+    assert found == DatasetItem("item-1", (), {})
+    [warning] = messages(caplog, logging.WARNING)
+    assert "Фильм 1" in warning
+
+
+def test_dataset_set_expected_posts_id_and_expected_only() -> None:
+    urlopen = FakeUrlopen({"id": "item-7"})
+    expected = {"seen": ["fake-video-1"]}
+    LangfuseDataset("pk-fake", "sk-fake", urlopen).set_expected("item-7", expected)
+    [req] = urlopen.requests
+    assert (req.get_method(), req.full_url) == ("POST", ITEMS_URL)
+    assert req.get_header("Authorization") == basic("pk-fake", "sk-fake")
+    assert isinstance(req.data, bytes)
+    assert json.loads(req.data) == {
+        "datasetName": "lampa-requests",
+        "id": "item-7",
+        "expectedOutput": expected,
+    }

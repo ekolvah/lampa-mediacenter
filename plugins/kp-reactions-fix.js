@@ -90,6 +90,11 @@
   // затем два запроса к GitHub по 5 с.
   var TRAILER_REPORT = 'http://127.0.0.1:9118/report';
   var REPORT_TIMEOUT_MS = 25000;
+  // Отметка досмотренного трейлера (spec kp-card-trailers, «Отметка просмотра трейлера»): страница
+  // Lampa скрылась не позже SEEN_LAUNCH_MS после запуска ролика и вернулась не раньше SEEN_MIN_MS.
+  var TRAILER_SEEN = 'http://127.0.0.1:9118/seen';
+  var SEEN_LAUNCH_MS = 10000;
+  var SEEN_MIN_MS = 60000;
   // Срок поиска Кинопоиска: kp_source.js ждёт 20 с и ещё 20 с повтора через прокси, после
   // KP.clear() не отвечает вовсе (design.md kp-opened-cross-source, решение 1).
   var KP_SEARCH_TIMEOUT_MS = 45000;
@@ -687,6 +692,49 @@
       console.warn('kp-reactions-fix: trailer report failed', report.params.title, reason);
       Lampa.Noty.show('Жалоба не отправлена: ' + reason);
     }, data);
+  }
+
+  // Ролик, запущенный во внешнем плеере из собранной карточки: {video_id, params, launched,
+  // hidden_at}. null — запуска нет или он уже не засчитывается.
+  var launch = null;
+
+  // Обёртка Lampa.Android.openYoutube и слушатель visibilitychange (design.md trailer-seen-feed,
+  // решение 1). Время — из Date.now() в обработчиках: таймеры в фоне стоят.
+  function watchTrailerViews() {
+    var android = Lampa.Android;
+    if (!android || typeof android.openYoutube !== 'function') {
+      console.warn('kp-reactions-fix: no Lampa.Android.openYoutube, trailer views not marked');
+      return;
+    }
+    var openYoutube = android.openYoutube;
+    android.openYoutube = function (id) {
+      launch = lastReport ? { video_id: id, params: lastReport.params, launched: Date.now(), hidden_at: null } : null;
+      return openYoutube.apply(this, arguments);
+    };
+    document.addEventListener('visibilitychange', function () {
+      if (!launch) return;
+      var now = Date.now();
+      if (document.visibilityState === 'hidden') {
+        if (launch.hidden_at !== null) return;
+        // Фон позже окна — не плеер (кнопка Home после запуска, который не открылся).
+        if (now - launch.launched > SEEN_LAUNCH_MS) launch = null;
+        else launch.hidden_at = now;
+        return;
+      }
+      var seen = launch;
+      launch = null;
+      if (seen.hidden_at !== null && now - seen.hidden_at >= SEEN_MIN_MS) sendSeen(seen);
+    });
+  }
+
+  // POST /seen: сервис дописывает ролик в разметку датасета. Неудача — только console.warn:
+  // отметка идёт фоном, а не действием владельца.
+  function sendSeen(seen) {
+    var request = new Lampa.Reguest();
+    request.timeout(REPORT_TIMEOUT_MS);
+    request.silent(TRAILER_SEEN, function () {}, function (xhr) {
+      console.warn('kp-reactions-fix: trailer view not marked', seen.params.title, xhrReason(xhr));
+    }, Object.assign({}, seen.params, { video_id: seen.video_id }));
   }
 
   function cardButton(cls, sprite, text, onEnter) {
@@ -1957,6 +2005,7 @@
     migrateNewsOpened();
     window.localStorage.removeItem(SEASONS_OPENED_KEY);
     Lampa.Listener.follow('full', onFull);
+    watchTrailerViews();
     patchSourceCards();
     patchSeasonBadge();
     if (Lampa.Api.sources.KP) return patch();
