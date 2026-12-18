@@ -715,14 +715,15 @@
       if (!launch) return;
       var now = Date.now();
       if (document.visibilityState === 'hidden') {
+        if (launch.hidden_at !== null) return;
         // Фон позже окна — не плеер (кнопка Home после запуска, который не открылся).
-        if (launch.hidden_at === null && now - launch.launched > SEEN_LAUNCH_MS) launch = null;
-        else if (launch.hidden_at === null) launch.hidden_at = now;
+        if (now - launch.launched > SEEN_LAUNCH_MS) launch = null;
+        else launch.hidden_at = now;
         return;
       }
-      var seen = launch.hidden_at !== null && now - launch.hidden_at >= SEEN_MIN_MS ? launch : null;
+      var seen = launch;
       launch = null;
-      if (seen) sendSeen(seen);
+      if (seen.hidden_at !== null && now - seen.hidden_at >= SEEN_MIN_MS) sendSeen(seen);
     });
   }
 

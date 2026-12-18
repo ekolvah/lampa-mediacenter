@@ -34,7 +34,7 @@ import time
 import urllib.error
 import urllib.request
 from base64 import b64encode
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
@@ -401,8 +401,7 @@ class LangfuseDataset:
         self._urlopen = urlopen
 
     def known(self) -> set[str]:
-        films = map(_item_film, self._items())
-        return {film_key(film) for film in films if film is not None}
+        return {key for key, _ in self._keyed()}
 
     def add(self, film: dict[str, Any], candidates: Sequence[dict[str, str]]) -> None:
         # Без `id`: с ним повторный POST перезаписал бы элемент вместе с разметкой.
@@ -410,11 +409,7 @@ class LangfuseDataset:
         self._call(DATASET_ITEMS_API, {"datasetName": DATASET, "input": item})
 
     def item(self, key: str) -> DatasetItem | None:
-        matches = []
-        for raw in self._items():
-            film = _item_film(raw)
-            if film is not None and film_key(film) == key:
-                matches.append(raw)
+        matches = [raw for found, raw in self._keyed() if found == key]
         if not matches:
             return None
         first = matches[0]
@@ -433,6 +428,13 @@ class LangfuseDataset:
         # Upsert по `id`: непереданные `input` и `metadata` Langfuse оставляет как были.
         payload = {"datasetName": DATASET, "id": item_id, "expectedOutput": expected}
         self._call(DATASET_ITEMS_API, payload)
+
+    def _keyed(self) -> Iterator[tuple[str, Any]]:
+        """Пары (ключ запроса, элемент) для элементов с запросом фильма."""
+        for raw in self._items():
+            film = _item_film(raw)
+            if film is not None:
+                yield film_key(film), raw
 
     def _items(self) -> list[Any]:
         """Все элементы датасета, постранично, со сверкой с `meta.totalItems`."""
@@ -553,8 +555,7 @@ class FeedingFinder:
         if reason is not None:
             log.info("seen not marked, %s: key=%r video_id=%r", reason, key, video_id)
             return
-        seen = _seen(found)
-        self._dataset.set_expected(found.id, found.expected | {"seen": [*seen, video_id]})
+        self._dataset.set_expected(found.id, found.expected | {"seen": [*_seen(found), video_id]})
         log.info("seen marked: key=%r video_id=%r", key, video_id)
 
     def _skip_reason(self, found: DatasetItem, video_id: str) -> str | None:
@@ -571,10 +572,11 @@ class FeedingFinder:
 
     def _unmark(self, query: TrailerQuery, video_id: str) -> None:
         found = self._dataset.item(film_key(film_fields(query)))
-        if found is None or video_id not in _seen(found):
+        seen = _seen(found) if found is not None else []
+        if found is None or video_id not in seen:
             return
-        seen = [seen_id for seen_id in _seen(found) if seen_id != video_id]
-        self._dataset.set_expected(found.id, found.expected | {"seen": seen})
+        rest = [seen_id for seen_id in seen if seen_id != video_id]
+        self._dataset.set_expected(found.id, found.expected | {"seen": rest})
         log.info("seen unmarked by report: key=%r video_id=%r", report_key(query), video_id)
 
 
