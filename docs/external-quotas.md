@@ -79,7 +79,9 @@
   ([rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)).
   Исчерпание — `502` на `/report`, Noty «Жалоба не отправлена: …» и ERROR в `run.log`.
 - Langfuse (датасет `lampa-requests` сервиса трейлеров): запрос на каждые 100 элементов датасета при
-  первой отправке после старта и один на каждый новый запрос трейлера; лимит — 100 запросов в минуту
+  первой отправке после старта и один на каждый новый запрос трейлера; на каждую отметку просмотра
+  (`/seen`) и жалобу — ⌈N/100⌉ запросов чтения (N — элементов в датасете) и не больше одной записи;
+  лимит — 100 запросов в минуту
   ([API limits](https://langfuse.com/faq/all/api-limits)). Исчерпание — ERROR в `run.log`, на ответ
   `/trailer` не влияет.
 - `429` TMDB у сервиса новинок — [спека torrent-news-service](../openspec/specs/torrent-news-service/spec.md);

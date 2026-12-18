@@ -49,7 +49,7 @@
 
 ## 4. Доки
 
-- [ ] 4.1 `docs/jacred-on-ugoos.md`, «Датасет запросов `lampa-requests`»: элемент меняется только
+- [x] 4.1 `docs/jacred-on-ugoos.md`, «Датасет запросов `lampa-requests`»: элемент меняется только
   отметкой `seen` (условия, порог 60 с вне Lampa, что видно в `run.log`); «Жалоба «Неверный трейлер»»:
   жалоба снимает отметку, без токена — нет. `docs/external-quotas.md`, строка Langfuse: ⌈N/100⌉ GET +
   1 POST на отметку и жалобу. Проверка: `python scripts/ci_check.py --only links`; коммит.
