@@ -12,6 +12,11 @@ golden set (пул кандидатов поиска, `correct: null`). Токе
 Новый запрос с непустым пулом в фоне уходит в датасет Langfuse `lampa-requests`. Ключи —
 `LANGFUSE_PUBLIC_KEY` и `LANGFUSE_SECRET_KEY` в `.env`; без них пополнения нет, в логе WARNING.
 
+`POST /seen` — плагин досмотрел ролик вне Lampa: сервис отвечает 202 сразу, а в фоне дописывает
+ролик в `expectedOutput.seen` элемента запроса — если у элемента нет разметки владельца (`correct`),
+ролик есть в пуле и его название с кириллицей. Жалоба `/report` эту отметку снимает. Без ключей
+Langfuse `/seen` отвечает 503.
+
 Слушает только 127.0.0.1:9118 — клиент один, плагин Lampa на той же приставке.
 
 Запуск в chroot: `/opt/trailer-search/venv/bin/python /opt/trailer-search/trailer_service.py`
@@ -166,20 +171,21 @@ class Report:
 
 def parse_seen(raw: str) -> tuple[TrailerQuery, str]:
     """Тело `POST /seen`: параметры `/trailer` и досмотренный ролик (design.md, решение 2)."""
-    raise NotImplementedError
+    query = parse_query(raw)
+    video_id = parse_qs(raw).get("video_id", [""])[0].strip()
+    if not video_id:
+        raise BadRequest("video_id is required")
+    return query, video_id
 
 
 def parse_report(raw: str) -> Report:
     """Тело `POST /report`: параметры `/trailer` и показанный ролик (design.md, решение 2)."""
-    query = parse_query(raw)
+    query, video_id = parse_seen(raw)
     params = parse_qs(raw)
 
     def field(name: str) -> str:
         return params.get(name, [""])[0].strip()
 
-    video_id = field("video_id")
-    if not video_id:
-        raise BadRequest("video_id is required")
     shown = field("shown")
     if shown not in SHOWN:
         raise BadRequest(f"shown must be one of {', '.join(SHOWN)}, got {shown!r}")
@@ -395,8 +401,42 @@ class LangfuseDataset:
         self._urlopen = urlopen
 
     def known(self) -> set[str]:
-        keys: set[str] = set()
-        read = 0
+        films = map(_item_film, self._items())
+        return {film_key(film) for film in films if film is not None}
+
+    def add(self, film: dict[str, Any], candidates: Sequence[dict[str, str]]) -> None:
+        # Без `id`: с ним повторный POST перезаписал бы элемент вместе с разметкой.
+        item = {"film": film, "candidates": list(candidates)}
+        self._call(DATASET_ITEMS_API, {"datasetName": DATASET, "input": item})
+
+    def item(self, key: str) -> DatasetItem | None:
+        matches = []
+        for raw in self._items():
+            film = _item_film(raw)
+            if film is not None and film_key(film) == key:
+                matches.append(raw)
+        if not matches:
+            return None
+        first = matches[0]
+        if len(matches) > 1:
+            log.warning(
+                "dataset %s has %d items for %s, using %s", DATASET, len(matches), key, first["id"]
+            )
+        expected = first.get("expectedOutput")
+        if expected is not None and not isinstance(expected, dict):
+            # Запись поверх такой разметки стёрла бы её.
+            raise DatasetFailed(f"item {first['id']} expectedOutput is not an object: {expected!r}")
+        candidates = first["input"].get("candidates") or ()
+        return DatasetItem(str(first["id"]), tuple(candidates), expected or {})
+
+    def set_expected(self, item_id: str, expected: dict[str, Any]) -> None:
+        # Upsert по `id`: непереданные `input` и `metadata` Langfuse оставляет как были.
+        payload = {"datasetName": DATASET, "id": item_id, "expectedOutput": expected}
+        self._call(DATASET_ITEMS_API, payload)
+
+    def _items(self) -> list[Any]:
+        """Все элементы датасета, постранично, со сверкой с `meta.totalItems`."""
+        items: list[Any] = []
         page = 1
         while True:
             answer = self._call(
@@ -406,25 +446,13 @@ class LangfuseDataset:
                 data, total = list(answer["data"]), int(answer["meta"]["totalItems"])
             except (KeyError, TypeError, ValueError) as err:
                 raise DatasetFailed(f"unexpected item list: {str(answer)[:200]}") from err
-            read += len(data)
-            keys.update(film_key(film) for film in map(_item_film, data) if film is not None)
-            if read >= total:
-                return keys
+            items.extend(data)
+            if len(items) >= total:
+                return items
             if not data:
-                # По неполному списку запросы датасета сошли бы за новые.
-                raise DatasetFailed(f"read {read} of {total} items")
+                # По неполному списку запросы датасета сошли бы за новые, а элемент — за пропавший.
+                raise DatasetFailed(f"read {len(items)} of {total} items")
             page += 1
-
-    def add(self, film: dict[str, Any], candidates: Sequence[dict[str, str]]) -> None:
-        # Без `id`: с ним повторный POST перезаписал бы элемент вместе с разметкой.
-        item = {"film": film, "candidates": list(candidates)}
-        self._call(DATASET_ITEMS_API, {"datasetName": DATASET, "input": item})
-
-    def item(self, key: str) -> DatasetItem | None:
-        raise NotImplementedError
-
-    def set_expected(self, item_id: str, expected: dict[str, Any]) -> None:
-        raise NotImplementedError
 
     def _call(self, url: str, payload: dict[str, Any] | None = None) -> Any:
         req = _json_request(url, {"Authorization": self._auth}, payload)
@@ -473,11 +501,11 @@ class FeedingFinder:
 
     def mark_seen(self, query: TrailerQuery, video_id: str) -> None:
         """В фоне дописать досмотренный ролик в `seen` элемента запроса (design.md, решение 3)."""
-        raise NotImplementedError
+        self._worker.submit(self._label, self._mark, query, video_id)
 
     def unmark_seen(self, query: TrailerQuery, video_id: str) -> None:
         """В фоне убрать ролик из `seen` элемента запроса (design.md, решение 4)."""
-        raise NotImplementedError
+        self._worker.submit(self._label, self._unmark, query, video_id)
 
     def close(self) -> None:
         """Дождаться начатых отправок."""
@@ -500,6 +528,58 @@ class FeedingFinder:
             log.exception("request not added to dataset: key=%r: %s", report_key(query), err)
             return
         log.info("request added to dataset: key=%r", report_key(query))
+
+    @staticmethod
+    def _label(
+        change: Callable[[TrailerQuery, str], None], query: TrailerQuery, video_id: str
+    ) -> None:
+        try:
+            change(query, video_id)
+        except Exception as err:
+            # Граница потока, как в `_feed`; задача не повторяется — пройдёт следующая отметка.
+            log.exception(
+                "seen label not changed: key=%r video_id=%r: %s", report_key(query), video_id, err
+            )
+
+    def _mark(self, query: TrailerQuery, video_id: str) -> None:
+        key = report_key(query)
+        found = self._dataset.item(film_key(film_fields(query)))
+        if found is None:
+            log.warning(
+                "seen not marked, request not in dataset: key=%r video_id=%r", key, video_id
+            )
+            return
+        reason = self._skip_reason(found, video_id)
+        if reason is not None:
+            log.info("seen not marked, %s: key=%r video_id=%r", reason, key, video_id)
+            return
+        seen = _seen(found)
+        self._dataset.set_expected(found.id, found.expected | {"seen": [*seen, video_id]})
+        log.info("seen marked: key=%r video_id=%r", key, video_id)
+
+    def _skip_reason(self, found: DatasetItem, video_id: str) -> str | None:
+        if "correct" in found.expected:
+            return "owner label"
+        titles = [c.get("title") for c in found.candidates if c.get("video_id") == video_id]
+        if not titles:
+            return "not in pool"
+        if not self._has_cyrillic(str(titles[0] or "")):
+            return "no cyrillic"
+        if video_id in _seen(found):
+            return "already seen"
+        return None
+
+    def _unmark(self, query: TrailerQuery, video_id: str) -> None:
+        found = self._dataset.item(film_key(film_fields(query)))
+        if found is None or video_id not in _seen(found):
+            return
+        seen = [seen_id for seen_id in _seen(found) if seen_id != video_id]
+        self._dataset.set_expected(found.id, found.expected | {"seen": seen})
+        log.info("seen unmarked by report: key=%r video_id=%r", report_key(query), video_id)
+
+
+def _seen(found: DatasetItem) -> list[Any]:
+    return list(found.expected.get("seen") or [])
 
 
 class CachedFinder:
@@ -548,6 +628,9 @@ class Reporter:
     def report(self, cached: CachedFinder, raw: str) -> tuple[int, dict[str, Any]]:
         try:
             report = parse_report(raw)
+            if self._marks is not None:
+                # Жалоба на ролик — отказ от его отметки, каким бы ни был её исход (решение 4).
+                self._marks.unmark_seen(report.query, report.video_id)
             found = self._found(cached, report)
         except BadRequest as err:
             return 400, {"error": "bad request", "detail": str(err)}
@@ -596,6 +679,18 @@ class Reporter:
             return Found(TrailerAnswer(None, None, 0.0, f"search failed: {err}"))
 
 
+def handle_seen(marks: FeedingFinder | None, raw: str) -> tuple[int, dict[str, Any]]:
+    """`POST /seen`: 202 сразу, отметка — в фоне (design.md, решение 2)."""
+    if marks is None:
+        return 503, {"error": "no dataset"}
+    try:
+        query, video_id = parse_seen(raw)
+    except BadRequest as err:
+        return 400, {"error": "bad request", "detail": str(err)}
+    marks.mark_seen(query, video_id)
+    return 202, {}
+
+
 def build_server(
     finder: TrailerFinder,
     clock: Callable[[], float],
@@ -638,7 +733,9 @@ def build_server(
                 self._send(400, {"error": "bad request", "detail": f"Content-Length {header!r}"})
                 return
             raw = self.rfile.read(int(header)).decode("utf-8", errors="replace")
-            if url.path != "/report":
+            if url.path == "/seen":
+                self._send(*handle_seen(marks, raw))
+            elif url.path != "/report":
                 self._send(404, {"error": "not found", "detail": url.path})
             elif reporter is None:
                 self._send(503, {"error": "no token"})

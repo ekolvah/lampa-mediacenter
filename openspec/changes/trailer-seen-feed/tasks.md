@@ -26,14 +26,14 @@
 
 ## 2. Сервис: отметка и снятие
 
-- [ ] 2.1 Общий постраничный обход списка со сверкой `totalItems` для `known()` и `item(key)`;
+- [x] 2.1 Общий постраничный обход списка со сверкой `totalItems` для `known()` и `item(key)`;
   `DatasetItem`; `item` — первый элемент с ключом, несколько — WARNING; `set_expected` шлёт `id` и
   `expectedOutput` без `input` (design.md, решение 3). Проверка: `pytest tests/test_trailer_dataset.py
   -k test_dataset`.
-- [ ] 2.2 `FeedingFinder.mark_seen`/`unmark_seen` в поток `dataset-feed`, правила `_mark` по порядку
+- [x] 2.2 `FeedingFinder.mark_seen`/`unmark_seen` в поток `dataset-feed`, правила `_mark` по порядку
   решения 3 с INFO/WARNING, `_unmark`, ERROR на границе потока, `has_cyrillic` параметром. Проверка:
   `pytest tests/test_trailer_dataset.py -k "test_mark or test_unmark"`.
-- [ ] 2.3 `parse_seen` и `parse_report` поверх него, `POST /seen` в `build_server` (202/400/503/404 и CORS через
+- [x] 2.3 `parse_seen` и `parse_report` поверх него, `POST /seen` в `build_server` (202/400/503/404 и CORS через
   `_send`), `Reporter(..., marks)` снимает отметку после `parse_report` (решения 2 и 4);
   `with_dataset_feed(finder, env, has_cyrillic) -> (finder, marks)`, `_has_cyrillic` с импортом при
   вызове, `main` передаёт `marks` в `build_server` и `Reporter`. Docstring модуля — про `/seen`. Проверка: `pytest
