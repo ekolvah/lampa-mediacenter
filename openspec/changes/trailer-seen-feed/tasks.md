@@ -41,7 +41,7 @@
 
 ## 3. Плагин: отчёт о просмотре
 
-- [ ] 3.1 `TRAILER_SEEN`, `SEEN_LAUNCH_MS = 10000`, `SEEN_MIN_MS = 60000`; обёртка
+- [x] 3.1 `TRAILER_SEEN`, `SEEN_LAUNCH_MS = 10000`, `SEEN_MIN_MS = 60000`; обёртка
   `Lampa.Android.openYoutube` (WARNING без неё; исходный вызов всегда, запуск запоминается только при
   `lastReport`), слушатель `visibilitychange`, `sendSeen()` с
   телом и таймаутом как у `reportTrailer`, `console.warn` с `xhrReason` без Noty (design.md, решение 1). Проверка: `node --test

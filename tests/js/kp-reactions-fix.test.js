@@ -3483,7 +3483,8 @@ test('отметка: отказ сервиса — console.warn без Noty', (
 
 test('отметка: без Android.openYoutube — одно предупреждение', () => {
   const c = load({ ...QUIET_CARD, drop: ['Android.openYoutube'] });
-  assertWarned(c, 'openYoutube');
+  assert.strictEqual(c.warn.length, 1, JSON.stringify(c.warn));
+  assert.ok(warnedWith(c, 'openYoutube'), JSON.stringify(c.warn));
   assert.strictEqual(c.done.length, 1);
   assert.strictEqual(c.ctx.Lampa.Android.openYoutube, undefined);
 });
