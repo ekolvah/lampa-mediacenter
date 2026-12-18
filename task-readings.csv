@@ -49,3 +49,4 @@ pr,change,task_id,start,merged_at,hours,agent_hours,lines,plan_rounds,code_round
 192,torrent-news-boot,issue-191,2026-12-17T05:22:13Z,2026-12-17T06:32:17Z,1.17,0.50,821,4,1,13.2526,153,2,5,4,
 195,torrent-seasons-one-card,issue-194,2026-12-17T10:44:10Z,2026-12-17T11:33:14Z,0.82,0.36,496,1,1,7.1619,107,2,2,2,
 199,trailer-dataset-feed,issue-196,2026-12-17T16:00:36Z,2026-12-17T18:50:17Z,2.83,0.69,1104,2,1,16.3268,158,5,3,5,
+201,trailer-seen-feed,issue-200,2026-12-18T06:41:42Z,2026-12-18T12:02:52Z,5.35,0.74,1368,3,1,25.0524,325,2,6,7,
