@@ -11,11 +11,11 @@
 
 ## 2. Лимиты
 
-- [ ] 2.1 `plugins/kp-reactions-fix.js`: убрать `OPENED_LIMIT`, `SERIES_LIMIT`, оба `slice` и
+- [x] 2.1 `plugins/kp-reactions-fix.js`: убрать `OPENED_LIMIT`, `SERIES_LIMIT`, оба `slice` и
   `writeOpened()` (design.md, решения 1–3); комментарии ключей — без лимита. Проверки:
   - `python -m pytest tests/test_plugin_js.py`;
   - `grep -nE "OPENED_LIMIT|SERIES_LIMIT|writeOpened" plugins/kp-reactions-fix.js` ничего не находит.
-- [ ] 2.2 `docs/lampa-config-review.md`: в строке плагина убрать «последние 600» и «последние 300».
+- [x] 2.2 `docs/lampa-config-review.md`: в строке плагина убрать «последние 600» и «последние 300».
   `docs/external-quotas.md`, «Запас»: в пункте `localStorage`, в выводе и в строке
   `localStorage` таблицы «Сервисы WebView» — замер 2026-12-19 и общий
   рост памяти открытых (~0,4 млн символов в год) вместо «единственный растущий расход — `kp_recs_*`».
