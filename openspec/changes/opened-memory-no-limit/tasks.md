@@ -5,7 +5,7 @@
 
 ## 1. RED
 
-- [ ] 1.1 `tests/js/kp-reactions-fix.test.js`: `opened memory capped at 600` и
+- [x] 1.1 `tests/js/kp-reactions-fix.test.js`: `opened memory capped at 600` и
   `series memory capped at 300` заменить тестами из карты ниже, по 1000 записей в памяти.
   `agent-process check_red tests/test_plugin_js.py::test_plugin_js`. Коммит RED.
 

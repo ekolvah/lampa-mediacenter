@@ -2900,10 +2900,10 @@ test('opened full error not remembered', () => {
   assert.strictEqual(setsOf(c, OPENED), 0);
 });
 
-test('opened memory capped at 600', () => {
-  const c = load({ open: false, opened: range(1, 600), kpsearch: KP_1PLUS1 });
+test('opened memory not evicted', () => {
+  const c = load({ open: false, opened: range(1, 1000), kpsearch: KP_1PLUS1 });
   openSource(c, 'tmdb', { id: 1001, method: 'movie', imdb_id: 'tt1001' });
-  assert.deepStrictEqual(openedOf(c), range(4, 597).concat([1001, 'tt1001', 'KP_1']));
+  assert.deepStrictEqual(openedOf(c), range(1, 1000).concat([1001, 'tt1001', 'KP_1']));
 });
 
 test('opened memory corrupt: warn', () => {
@@ -3202,13 +3202,11 @@ test('opened series full error not remembered', () => {
   assert.ok(!(SERIES in c.store), JSON.stringify(c.store[SERIES]));
 });
 
-test('series memory capped at 300', () => {
-  const c = load({ open: false, openedSeries: range(1, 300).map((id) => ({ ids: [id], s: 1, n: 1 })) });
+test('series memory not evicted', () => {
+  const records = (count) => range(1, count).map((id) => ({ ids: [id], s: 1, n: 1 }));
+  const c = load({ open: false, openedSeries: records(1000) });
   openSource(c, 'tmdb', { id: 1001, method: 'tv', imdb_id: '' });
-  const got = seriesOf(c);
-  assert.strictEqual(got.length, 300);
-  assert.deepStrictEqual(got[0], { ids: [2], s: 1, n: 1 });
-  assert.deepStrictEqual(got[299], { ids: [1001], s: 1, n: 1 });
+  assert.deepStrictEqual(seriesOf(c), records(1001));
 });
 
 test('series memory corrupt: warn', () => {
