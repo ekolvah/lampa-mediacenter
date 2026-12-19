@@ -167,13 +167,15 @@
   // Память открытых фильмов (spec kp-main-opened-movies): плоский список id открытых фильмов — KP_<n>,
   // tt…, число TMDB. Без лимита (design.md opened-memory-no-limit, решение 1).
   var OPENED_KEY = 'kp_opened_movies';
-  // Прежняя память открытых новинок: переносится в OPENED_KEY при запуске и удаляется (решение 6).
+  // Прежняя память открытых новинок: переносится в OPENED_KEY при запуске и удаляется
+  // (design.md kp-main-hide-opened-movies, решение 6).
   var NEWS_OPENED_KEY = 'kp_torrent_news_opened';
   // Память открытых сериалов (spec kp-main-opened-series): записи { ids, s, n } — id сериала (KP_<n>,
   // tt…, число TMDB), сезон при последнем открытии s и последний известный сезон n, null — неизвестен;
   // без лимита (design.md opened-memory-no-limit, решение 1).
   var SERIES_KEY = 'kp_opened_series';
-  // Прежняя память открытых сезонов торрент-ряда: удаляется при запуске (решение 6).
+  // Прежняя память открытых сезонов торрент-ряда: удаляется при запуске
+  // (design.md kp-main-hide-opened-series, решение 6).
   var SEASONS_OPENED_KEY = 'kp_torrent_seasons_opened';
   // Последний ответ сервиса новинок в этом запуске, { stale, results, seasons }: из него ряды и «Ещё».
   // null — ответа ещё не было. Пишет fetchNews().
