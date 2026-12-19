@@ -23,13 +23,13 @@
 
 ## 3. Verify
 
-- [ ] 3.1 `/simplify`, коммит правок.
-- [ ] 3.2 `openspec validate --strict --all`.
-- [ ] 3.3 `pre-commit run --hook-stage manual --all-files --show-diff-on-failure`.
+- [x] 3.1 `/simplify`, коммит правок.
+- [x] 3.2 `openspec validate --strict --all`.
+- [x] 3.3 `pre-commit run --hook-stage manual --all-files --show-diff-on-failure`.
 
 ## 4. Deliver
 
-- [ ] 4.1 `agent-process archive_change opened-memory-no-limit`, затем
+- [x] 4.1 `agent-process archive_change opened-memory-no-limit`, затем
   `gh pr create --title "fix: opened-memory-no-limit" --body-file <отчёт>`. В отчёте — tracking issue
   простой ссылкой, карта, принципы §I, §IV, §V, §VII.
 - [ ] 4.2 `gh pr merge <PR> --auto --squash`, `agent-process wait_for_pr <PR>`. Не больше трёх раундов
