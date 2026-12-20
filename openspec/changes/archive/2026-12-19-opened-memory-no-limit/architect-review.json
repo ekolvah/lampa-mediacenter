@@ -1,0 +1,41 @@
+{
+  "verdict": "approve",
+  "round": 2,
+  "reviewer": "architect-reviewer",
+  "reasoning": "The cause is proven, removing the limit is the minimal fix, and the three round 1 findings are answered in design.md and tasks.md.",
+  "classes": {
+    "simpler": {
+      "evidence": "Raising the constants is the smaller diff; design.md decision 1 rejects it (6000 ids last about 4 months at the observed rate) and the scenarios «Старые id не вытесняются» / «Старые записи не вытесняются» reject any cap. Pruning by date and IndexedDB are rejected there with reasons. Series in the same change: same cause, same one-line edit, 156 of 300 records filled.",
+      "result": "ok"
+    },
+    "map": {
+      "evidence": "Compared with origin/main specs: the ADDED requirements keep every old scenario and replace only «Не больше 600» and «Не больше 300». All 14 + 17 scenarios have a map row; every test not marked new exists in origin/main:tests/js/kp-reactions-fix.test.js. The only cross-reference to the renamed requirement in other spec text (kp-main-opened-series) is updated. `openspec validate opened-memory-no-limit --strict` passes.",
+      "result": "ok"
+    },
+    "red": {
+      "evidence": "Task 1.1 replaces the two cap tests with 1000-record tests; the current slice(-600) and slice(-300) make both fail. check_red is named. rememberSeries and recordSeason both write through editSeries, so one series test covers the edited line.",
+      "result": "ok"
+    },
+    "platform": {
+      "evidence": "Quota: MDN and docs/external-quotas.md. Growth: dated snapshots; the 2026-12-18 file holds 518 ids with the four films at positions 5, 6, 2, 1. design.md Risks now names the recordSeason() scan and rewrite, which matches the code, says the 0.2-0.3 s estimate excludes it, and marks that estimate as not measured on the device. Migration step 2 selects evicted ids by position in the snapshot, so it needs no list of test ids; the 2026-12-19 comparison giving exactly the first 8 is the planner's reading of the device, not repeated here. Task 4.3 asks for the user's permission.",
+      "result": "ok"
+    },
+    "replaced": {
+      "evidence": "Dropped guard: the cap on both keys, with «Что перестаёт защищаться и кто ловит» beside it in design.md decision 1. writeOpened() has two callers, rememberOpened() and migrateNewsOpened(), both covered by decision 3 and existing tests. Without slice() editSeries() writes the array it read; hiddenSet() copies it first, so a build in progress is safe. Task 2.2 now covers both places of docs/external-quotas.md that state the localStorage usage.",
+      "result": "ok"
+    },
+    "catcher": {
+      "evidence": "writeIds(): Storage.set callerror, then console.warn with the key and QuotaExceededError, asserted by «opened memory not saved warns» and «series memory not saved warns». design.md decision 1 now states where it ends (WebView console, seen only through cdp.py), that a full quota rejects writes of every key of the origin, and that the measurement is manual with no trigger. Having no monitor, with years of margin, is put to the user with the plan.",
+      "result": "ok"
+    },
+    "length": {
+      "evidence": "Edited sentences: movies «Запись новых id SHALL NOT удалять прежние, сколько бы их ни было» — 12 words, 7 asserted by the new test; series clause «записи других сериалов SHALL NOT удаляться, сколько бы их ни было» — 11 words, 6 asserted. The remaining text is carried over with line wrapping only.",
+      "result": "ok"
+    },
+    "bespoke": {
+      "evidence": "## Standard approach names the standard (catch QuotaExceededError, MDN), which writeIds() already follows, and explains why no ready plugin fits: only kp-reactions-fix.js reads and writes these keys. The plan adds no script or check.",
+      "result": "ok"
+    }
+  },
+  "scenario_coverage": []
+}

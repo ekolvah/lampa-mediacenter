@@ -165,17 +165,17 @@
   // t — TMDB-тайтл новой карточки titleKey(), если найден: по нему её снимает открытие карточки tmdb/cub.
   var SEEN_KEY = 'kp_now_watching_seen';
   // Память открытых фильмов (spec kp-main-opened-movies): плоский список id открытых фильмов — KP_<n>,
-  // tt…, число TMDB, последние OPENED_LIMIT (design.md kp-main-hide-opened-movies, решение 1).
+  // tt…, число TMDB. Без лимита (design.md opened-memory-no-limit, решение 1).
   var OPENED_KEY = 'kp_opened_movies';
-  var OPENED_LIMIT = 600;
-  // Прежняя память открытых новинок: переносится в OPENED_KEY при запуске и удаляется (решение 6).
+  // Прежняя память открытых новинок: переносится в OPENED_KEY при запуске и удаляется
+  // (design.md kp-main-hide-opened-movies, решение 6).
   var NEWS_OPENED_KEY = 'kp_torrent_news_opened';
   // Память открытых сериалов (spec kp-main-opened-series): записи { ids, s, n } — id сериала (KP_<n>,
   // tt…, число TMDB), сезон при последнем открытии s и последний известный сезон n, null — неизвестен;
-  // последние SERIES_LIMIT записей (design.md kp-main-hide-opened-series, решение 1).
+  // без лимита (design.md opened-memory-no-limit, решение 1).
   var SERIES_KEY = 'kp_opened_series';
-  var SERIES_LIMIT = 300;
-  // Прежняя память открытых сезонов торрент-ряда: удаляется при запуске (решение 6).
+  // Прежняя память открытых сезонов торрент-ряда: удаляется при запуске
+  // (design.md kp-main-hide-opened-series, решение 6).
   var SEASONS_OPENED_KEY = 'kp_torrent_seasons_opened';
   // Последний ответ сервиса новинок в этом запуске, { stale, results, seasons }: из него ряды и «Ещё».
   // null — ответа ещё не было. Пишет fetchNews().
@@ -429,14 +429,12 @@
     });
     return saved;
   }
-  // Последние OPENED_LIMIT id — в память открытых фильмов.
-  function writeOpened(ids, note) { return writeIds(OPENED_KEY, ids.slice(-OPENED_LIMIT), note); }
 
   // Открыт фильм: его новые id встают в конец памяти, пустые и уже записанные пропускаются.
   function rememberOpened(ids) {
     var stored = readOpened();
     var fresh = cleanIds(ids).filter(function (id) { return stored.indexOf(id) < 0; });
-    if (fresh.length) writeOpened(stored.concat(fresh));
+    if (fresh.length) writeIds(OPENED_KEY, stored.concat(fresh));
   }
 
   function readSeries() { return readIds(SERIES_KEY, 'starting over'); }
@@ -458,7 +456,7 @@
   // Правка памяти сериалов, прочитанной заново: fn(list) меняет её и возвращает true, если изменила.
   function editSeries(fn) {
     var list = readSeries();
-    if (fn(list)) writeIds(SERIES_KEY, list.slice(-SERIES_LIMIT));
+    if (fn(list)) writeIds(SERIES_KEY, list);
   }
 
   // Открыт сериал: его запись встаёт в конец памяти с s = n = season, без сезона — s = n = n самой
@@ -485,7 +483,7 @@
   function migrateNewsOpened() {
     var old = readIds(NEWS_OPENED_KEY, 'dropped');
     var merged = old.concat(readOpened().filter(function (id) { return old.indexOf(id) < 0; }));
-    if (old.length && !writeOpened(merged, ', ' + NEWS_OPENED_KEY + ' kept')) return;
+    if (old.length && !writeIds(OPENED_KEY, merged, ', ' + NEWS_OPENED_KEY + ' kept')) return;
     window.localStorage.removeItem(NEWS_OPENED_KEY);
   }
 
