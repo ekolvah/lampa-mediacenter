@@ -1711,7 +1711,7 @@ test('recs row capped at 40, pages counted', () => {
 
 // n фильмов-рекомендаций с разным рейтингом, лучший первый: двойник Recomends.get отдаёт список с конца,
 // и без сортировки в пул попали бы худшие.
-const ratedMovies = (n) => Array.from({ length: n }, (_, i) => Object.assign(recMovie(i + 1), { vote_average: 10 - i / 100 }));
+const ratedMovies = (n) => movies(1, n).map((card, i) => Object.assign(card, { vote_average: 10 - i / 100 }));
 
 // Новая сборка Главной: ряд фильмов и его пул — вход Arrays.shuffle.
 function moviesPool(c) {
