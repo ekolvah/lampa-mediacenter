@@ -1,0 +1,41 @@
+{
+  "verdict": "approve",
+  "round": 4,
+  "reviewer": "architect-reviewer",
+  "reasoning": "The last open finding is answered: task 1.1 fixes the rating order, so both new tests fail without the sort; the rest of the plan stands as reviewed in round 3.",
+  "classes": {
+    "simpler": {
+      "evidence": "This is now the simplest design that meets the scenarios: one constant and a sort by the stored vote_average inside recsRow. The strict top 40 and a rating threshold are rejected in design.md decision 1 with reasons, the weighted rating and a vote minimum in decision 2 with measurements and the user's decision. No trace of the correction remains in the spec, tasks or Impact.",
+      "result": "ok"
+    },
+    "map": {
+      "evidence": "14 delta scenarios, 14 map rows: 11 existing JS tests, 2 new ones, 1 live script. A diff with the main spec shows only the intended edits and keeps every old scenario; `openspec validate recs-top-rated-pool --strict` passes. «Лучшие фильмы открыты» rejects taking the pool before hiding: 150 cards instead of 200.",
+      "result": "ok"
+    },
+    "red": {
+      "evidence": "Task 1.1 names check_red and two new tests, both red on the current code: 250 and 210 cards reach Lampa.Arrays.shuffle instead of 200. The task now says the ratings fall along recs, best film first; checked with a script, a cut to 200 without the sort then fails both fixtures.",
+      "result": "ok"
+    },
+    "platform": {
+      "evidence": "vote_average present on all 878 visible cards, 221 of 427 films below 6.5 (52 %, consistent with 6.53 for the 200th): device readings of 2026-12-23 in proposal.md, not repeated by this review. Rare list change: core timer cited from app.min.js, 196 records x 2 min = 6.5 h. Repeat estimates 40*40/427 and 40*40/200 are right.",
+      "result": "ok"
+    },
+    "replaced": {
+      "evidence": "The input of Lampa.Arrays.shuffle changes from the visible list to its 200 best. No guard is dropped: the missingFns check and both empty-row warnings stay. results is a new array after filter (plugins/kp-reactions-fix.js:1167), so the sort in place leaves kp_recs_* alone. A card without vote_average has no branch (design.md decision 2: none of 878); the comparison would give NaN, which sort treats as equal, so the row is still built, with that card's place in the order undefined. Existing fixtures without ratings keep their order, checked with a script. High ratings from few votes are a listed risk the user accepted.",
+      "result": "ok"
+    },
+    "catcher": {
+      "evidence": "The plan names no new catcher. The device check of task 4.3 runs tests/live/main-recs.sh, which exits 1 on failure, and then compares both rows with the 200 best by vote_average through tools/cdp.py; it runs after merge with the user's permission, and the rollback is the previous sha.",
+      "result": "ok"
+    },
+    "length": {
+      "evidence": "Words / words asserted by tests: row of 40 from 200 best 15 / 9; best by TMDB rating 6 / 4; 200 or fewer 11 / 6 («recs row capped at 40, pages counted» with 50 titles); best chosen from the remaining 9 / 6 («recs row fills pool after hiding»). The other text is carried over.",
+      "result": "ok"
+    },
+    "bespoke": {
+      "evidence": "## Standard approach in proposal.md names the standard guard against few votes, the weighted rating, with its source, and points to design.md decision 2 for the measured reason to depart from it (1 film and 2 series of 200 change). Shuffling stays with the core. The plan adds no script or check.",
+      "result": "ok"
+    }
+  },
+  "scenario_coverage": []
+}

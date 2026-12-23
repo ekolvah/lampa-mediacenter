@@ -107,6 +107,8 @@
   // Карточек в ряду рекомендаций Главной (у ядра 20) и карточек на странице его экрана «Ещё».
   var REC_ROW_LIMIT = 40;
   var REC_PAGE = 20;
+  // Из скольких лучших по рейтингу TMDB ряд берёт случайные карточки (design.md recs-top-rated-pool, решение 1).
+  var REC_POOL = 200;
   // Тайтлов в списке рекомендаций одного типа: весь круг сканов ядра по истории (design.md
   // kp-split-recommendations, решение 4); у ядра 100 на оба типа — рекомендации 5–7 последних сканов.
   var REC_TYPE_LIMIT = 500;
@@ -1169,9 +1171,10 @@
         console.warn('kp-reactions-fix: recommendations all opened', media);
         return null;
       }
+      results.sort(function (a, b) { return b.vote_average - a.vote_average; });
       var pages = Math.ceil(all.length / REC_PAGE);
       return {
-        results: Lampa.Arrays.shuffle(results).slice(0, REC_ROW_LIMIT),
+        results: Lampa.Arrays.shuffle(results.slice(0, REC_POOL)).slice(0, REC_ROW_LIMIT),
         title: title,
         total_pages: pages,
         page: 1,
