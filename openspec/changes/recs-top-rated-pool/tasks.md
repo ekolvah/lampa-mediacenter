@@ -13,11 +13,11 @@
 
 ## 2. Отбор
 
-- [ ] 2.1 `plugins/kp-reactions-fix.js`: `REC_POOL`; в `recsRow` сортировка `results` по убыванию
+- [x] 2.1 `plugins/kp-reactions-fix.js`: `REC_POOL`; в `recsRow` сортировка `results` по убыванию
   `vote_average` и `Lampa.Arrays.shuffle(results.slice(0, REC_POOL)).slice(0, REC_ROW_LIMIT)`
   (design.md, решения 1–3).
   Проверка: `python -m pytest tests/test_plugin_js.py`.
-- [ ] 2.2 `docs/lampa-config-review.md`, строка плагина: «до 40 случайных тайтлов» → «до 40 случайных из
+- [x] 2.2 `docs/lampa-config-review.md`, строка плагина: «до 40 случайных тайтлов» → «до 40 случайных из
   200 лучших по рейтингу TMDB». Проверка: `python scripts/ci_check.py`.
   Коммит группы.
 
