@@ -1709,6 +1709,26 @@ test('recs row capped at 40, pages counted', () => {
   assert.deepStrictEqual([r.total_pages, r.page], [3, 1]);
 });
 
+// n фильмов-рекомендаций с разным рейтингом, лучший первый: двойник Recomends.get отдаёт список с конца,
+// и без сортировки в пул попали бы худшие.
+const ratedMovies = (n) => Array.from({ length: n }, (_, i) => Object.assign(recMovie(i + 1), { vote_average: 10 - i / 100 }));
+
+// Новая сборка Главной: ряд фильмов и его пул — вход Arrays.shuffle.
+function moviesPool(c) {
+  const pools = [];
+  c.ctx.Lampa.Arrays.shuffle = (list) => { pools.push(recIdsOf(list)); return list.slice(); };
+  const r = row(c, REC_MOVIES, c.main()[0]);
+  assert.strictEqual(pools.length, 1);
+  return { row: r, pool: pools[0] };
+}
+
+test('recs row picks from 200 top rated', () => {
+  const m = moviesPool(home({ recs: ratedMovies(250) }));
+  assert.deepStrictEqual(m.pool.slice().sort((a, b) => a - b), range(1, 200));
+  assert.deepStrictEqual(recIds(m.row), m.pool.slice(0, 40));
+  assert.strictEqual(m.row.total_pages, 13);
+});
+
 test('recs tv more opens core screen', () => {
   const c = home({ recs: BOTH_RECS });
   const tv = c.raw[0].find((p) => p.title === REC_SERIES);
@@ -3019,6 +3039,12 @@ test('recs row hides opened film', () => {
   openSource(c, 'tmdb', { id: 551, method: 'movie', imdb_id: 'tt551' });
   assert.deepStrictEqual(recIds(row(c, REC_MOVIES, c.main()[0])).sort(), [550, 552]);
   assert.deepStrictEqual(recIdsOf(c.ctx.Lampa.Recomends.get('movie')).sort(), [550, 551, 552]);
+});
+
+test('recs row fills pool after hiding', () => {
+  const m = moviesPool(home({ opened: range(1, 50), recs: ratedMovies(260) }));
+  assert.deepStrictEqual(m.pool.slice().sort((a, b) => a - b), range(51, 200));
+  assert.strictEqual(m.row.results.length, 40);
 });
 
 test('recs row all opened: no row, warn', () => {
