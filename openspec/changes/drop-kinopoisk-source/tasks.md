@@ -5,11 +5,11 @@
 
 ## 1. RED
 
-- [ ] 1.1 `tests/js/kp-reactions-fix.test.js`: двойник ядра без источника `KP`, `main`, `list` и `full` —
+- [x] 1.1 `tests/js/kp-reactions-fix.test.js`: двойник ядра без источника `KP`, `main`, `list` и `full` —
   у `tmdb`; двойник CUB для запроса рейтинга.
-- [ ] 1.2 Там же: новые и переписанные тесты из карты ниже; тесты требований, которых больше нет
+- [x] 1.2 Там же: новые и переписанные тесты из карты ниже; тесты требований, которых больше нет
   (`resolveTitle`, `resolveKpId`, ряды новинок, KP-история, закладки), удалить.
-- [ ] 1.3 `tests/js/live-lib.test.js`: двойник счётчика проверок сезона — у `tmdb`, а не у `KP`.
+- [x] 1.3 `tests/js/live-lib.test.js`: двойник счётчика проверок сезона — у `tmdb`, а не у `KP`.
   `agent-process check_red tests/test_plugin_js.py::test_plugin_js`. Коммит RED.
 
 ## 2. Главная на `tmdb`
