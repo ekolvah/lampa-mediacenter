@@ -45,12 +45,12 @@ tests/js/kp-reactions-fix.test.js`; ниже дан образец.
 
 ## 4. Живые проверки
 
-- [ ] 4.1 `tests/live/lib.js` (`waitHome` — источник `tmdb` и от двух рядов; `seasonChecksDone` и `listOf` —
+- [x] 4.1 `tests/live/lib.js` (`waitHome` — источник `tmdb` и от двух рядов; `seasonChecksDone` и `listOf` —
   `sources.tmdb`; `loadMain` — `tmdb.main`, цикл подгрузки остаётся, нужного ряда нет — ошибка
   проверки с его именем; `kpKeys` удалить),
   `tests/live/lib.sh` (`settled_step` удалить), `tests/live/hide-cards/`: Главная и карточки — `tmdb`.
   Проверка: `python -m pytest tests/test_plugin_js.py` — с этой задачи зелёный весь.
-- [ ] 4.2 Скрипты из Impact proposal.md: правки; `main-recs/rows.js` на `lines` и `waitHome` из `lib.js`;
+- [x] 4.2 Скрипты из Impact proposal.md: правки; `main-recs/rows.js` на `lines` и `waitHome` из `lib.js`;
   шаг `rating` в `kp-trailers.sh`; удалить перечисленные там. Проверка: `bash -n` каждого `.sh`,
   `node --check` каждого `.js` в `tests/live/`; `grep -rnE "sources\.KP|__history_recs" tests/live` пуст.
   Коммит группы.

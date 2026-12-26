@@ -1,10 +1,5 @@
 // Помощники шагов kp-trailers; tests/live/lib.sh (step) подклеивает файл к каждому шагу.
 
-// Параметры KP-карточки — для Lampa.Api.full и для Activity карточки.
-function kpCard(id) {
-  return sourceCard('KP', 'movie', id);
-}
-
 // Параметры карточки источника ядра (tmdb, cub): id — TMDB id, method — movie или tv.
 function sourceCard(source, method, id) {
   return { id: id, method: method, card: { id: id, source: source }, source: source };
@@ -20,9 +15,9 @@ function cardFull(params) {
 }
 
 // Ответ сервиса трейлеров на тот же запрос, что делает плагин; season — номер сезона или null.
-// Сериал — по методу карточки (tmdb, cub) или типу KP-карточки; у сериала TMDB name, а не title.
+// Сериал — по методу карточки; у сериала TMDB name, а не title.
 function askService(params, movie, season) {
-  var tv = params.method === 'tv' || movie.type === 'tv';
+  var tv = params.method === 'tv';
   var date = (tv ? movie.first_air_date : movie.release_date) || '';
   var url = 'http://127.0.0.1:9118/trailer?title=' + encodeURIComponent(movie.title || movie.name)
     + '&original_title=' + encodeURIComponent(movie.original_title || movie.original_name)
@@ -50,7 +45,7 @@ async function serviceFirst(params, full) {
   return first;
 }
 
-// Открыть карточку (params — kpCard или sourceCard), дождаться в ней кнопки «Трейлеры» и фокуса пульта на «Трейлер».
+// Открыть карточку (params — sourceCard), дождаться в ней кнопки «Трейлеры» и фокуса пульта на «Трейлер».
 // «Трейлер» — первая кнопка строки (plugins/kp-reactions-fix.js, spec kp-card-trailers): нет фокуса
 // на ней — движок сменил .view--trailer или кнопок плагина нет.
 // Сбрасывает ролик сервиса прошлой карточки (Activity.push страницу не перезагружает): шаг,

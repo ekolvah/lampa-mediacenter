@@ -66,7 +66,8 @@
   `CLAUDE.md`
 
 Добавляются:
-- `tests/live/main-recs/rows.js` (вместо `tests/live/kp-history-recs/main-recs.js`)
+- `tests/live/main-recs/rows.js` (вместо `tests/live/kp-history-recs/main-recs.js`),
+  `tests/live/main-recs/stock.js`
 - `tests/live/kp-trailers/rating.js`, шаг `kp-trailers.sh`
 
 Удаляются:

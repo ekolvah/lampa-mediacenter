@@ -1,10 +1,9 @@
 (async function () {
-  // KP-сериал «Джентльмены» (KP 1435343): последний вышедший сезон — 2-й, в TMDB есть русский
+  // Сериал tmdb «Джентльмены» (tv/236235): последний вышедший сезон — 2-й, в TMDB есть русский
   // трейлер 1-го. Первым в «Трейлерах» стоит ролик 2-го сезона: от сервиса, а если сервис не дал —
   // Trailer 2-го сезона из TMDB (change series-last-season-trailer).
-  var card = kpCard('KP_1435343');
+  var card = sourceCard('tmdb', 'tv', 236235);
   var full = await cardFull(card);
-  Live.check(full.movie.type === 'tv', card.id + ' не сериал: type ' + full.movie.type);
   var videos = (full.videos && full.videos.results) || [];
   Live.check(videos.length, 'нет видео для ' + card.id);
 
