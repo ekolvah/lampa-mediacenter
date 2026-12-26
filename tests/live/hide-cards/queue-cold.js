@@ -6,7 +6,7 @@
   var cache = Lampa.Storage.get('torrent_filter_badge_cache', {});
   var cards = HC.tmdbCards();
   HC.check(cards.length >= 3, 'на Главной меньше трёх TMDB-карточек (' + cards.length +
-    '): нет рядов «Рекомендуем посмотреть» или источник не KP');
+    '): нет рядов «Рекомендуем посмотреть» или источник не tmdb');
   cards.forEach(function (it) { delete cache[p.verdictKey(it.data)]; });
   Lampa.Storage.set('torrent_filter_badge_cache', cache);
   return 'ok: сброшено ' + cards.length + ' вердиктов TMDB-карточек';

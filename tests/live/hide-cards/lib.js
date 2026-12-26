@@ -38,10 +38,11 @@ var HC = {
     if (owner === HC.grid()) return owner.items.slice();
     return owner.items.filter(function (it) { return owner.data.results.indexOf(it.data) >= 0; });
   },
-  // Карточки TMDB (из списков, без genres) во всех рядах Главной.
+  // Карточки TMDB (из списков, без genres) рядов «Рекомендуем посмотреть» Главной.
   tmdbCards: function () {
     var out = [];
     HC.rows().forEach(function (line) {
+      if (line.data.title.indexOf('Рекомендуем посмотреть') !== 0) return;
       HC.cards(line).forEach(function (it) { if (it.data.source === 'tmdb') out.push(it); });
     });
     return out;
