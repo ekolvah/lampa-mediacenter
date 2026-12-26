@@ -1,11 +1,8 @@
 #!/usr/bin/env bash
-# Живая проверка трейлеров в KP-карточках (plugins/kp-reactions-fix.js, change
-# kp-card-trailers, design.md решение 9; change kp-trailers-ru-youtube — русский трейлер
-# сервиса 127.0.0.1:9118; change trailers-external-player — трейлер играет SmartTube;
-# change card-trailers-any-source — русский трейлер карточки tmdb; change kp-trailer-without-title —
-# KP-карточка без TMDB-тайтла; change kp-trailer-no-title-stable-card — её пример из старых сериалов;
-# change kp-card-trailer-first — «Трейлер» первая кнопка, нажатия считаются от неё;
-# change trailer-report-button — пункт «Неверный трейлер» в меню «…»).
+# Живая проверка карточки tmdb (plugins/kp-reactions-fix.js): трейлеры (spec kp-card-trailers — русский
+# трейлер сервиса 127.0.0.1:9118, трейлер последнего сезона, «Трейлер» первая кнопка, нажатия
+# считаются от неё, пункт «Неверный трейлер» в меню «…»; трейлер играет SmartTube), кнопки
+# (spec card-buttons) и рейтинг Кинопоиска (spec card-ratings).
 # Код выхода — итог: JS-шаг бросает исключение -> cdp.py выходит с 1, ui.py не туда -> 1,
 # trailer_plays не дождался -> 1 -> set -e.
 #
@@ -53,20 +50,19 @@ trailer_plays() {
 }
 
 # Пультом «…» -> «Смотреть» -> «Трейлеры» -> первый трейлер. Фокус на «Трейлер»; вправо «Торренты»,
-# «Избранное», «Реакции», «…» («Подписаться» скрыта); первый пункт «Еще» — «Смотреть» (spec
-# card-buttons). Число нажатий проверяет menu-focus.
+# «Избранное», «Реакции», «Подписаться» (видна у сериала tmdb), «…»; первый пункт «Еще» — «Смотреть»
+# (spec card-buttons). Число нажатий проверяет menu-focus.
 play_first_trailer() {
-  python tools/ui.py --keys "DPAD_RIGHT x4,DPAD_CENTER,DPAD_CENTER,DPAD_DOWN x3" --expect select
+  python tools/ui.py --keys "DPAD_RIGHT x5,DPAD_CENTER,DPAD_CENTER,DPAD_DOWN x3" --expect select
   step menu-focus
   python tools/ui.py --keys "DPAD_CENTER" --expect select
   python tools/ui.py --keys "DPAD_CENTER"
   trailer_plays
 }
 
-# Фокус на «Трейлер»: вправо $1 раз до «…» (у сериала tmdb перед ней видна «Подписаться»),
-# меню открыто — в нём «Неверный трейлер» (не выбирается), BACK.
+# Фокус на «Трейлер»: вправо до «…», меню открыто — в нём «Неверный трейлер» (не выбирается), BACK.
 report_in_menu() {
-  python tools/ui.py --keys "DPAD_RIGHT x$1,DPAD_CENTER" --expect select
+  python tools/ui.py --keys "DPAD_RIGHT x5,DPAD_CENTER" --expect select
   step report-menu
   python tools/ui.py --keys "BACK"
 }
@@ -77,17 +73,21 @@ play_trailer_button() {
   trailer_plays
 }
 
-echo "== «Зверь» (без imdb_id): первым русский трейлер сервиса, кнопка «Трейлер» играет его с пульта"
-step open-card-no-imdb
+echo "== рейтинг Кинопоиска: иностранный фильм «1+1» и русский «Левиафан»"
+step rating
+
+echo "== «Чёрный лотос» (видео TMDB только en): кнопка «Трейлер» играет русский трейлер сервиса"
+step open-card-tmdb
 play_trailer_button
 
-echo "== «Зверь»: тот же ролик через «…» -> «Смотреть» -> «Трейлеры»"
+echo "== «Чёрный лотос»: тот же ролик через «…» -> «Смотреть» -> «Трейлеры»"
 # После возврата из SmartTube Lampa сама ставит фокус на «Трейлер»; не так — упадёт menu-focus.
+# playing.js сбросил отданный id, ролик сервиса из open-card-tmdb.js остался: сверяется и этот запуск.
 play_first_trailer
-echo "== «Зверь» (KP): в меню «…» есть «Неверный трейлер»"
-report_in_menu 4
+echo "== «Чёрный лотос»: в меню «…» есть «Неверный трейлер»"
+report_in_menu
 
-echo "== «1+1» (с imdb_id): кнопка «Трейлер» играет трейлер, «Торренты» открывают список торрентов"
+echo "== «1+1»: кнопка «Трейлер» играет трейлер, «Торренты» открывают список торрентов"
 step open-card
 play_trailer_button
 # После возврата из SmartTube фокус снова на «Трейлер»; вправо — «Торренты».
@@ -97,16 +97,6 @@ python tools/ui.py --keys "BACK"
 
 echo "== «Джентльмены» (сериал, вышло 2 сезона): кнопка «Трейлер» играет трейлер 2-го сезона"
 step open-card-season
-play_trailer_button
-
-echo "== «Чёрный лотос» (карточка tmdb, видео TMDB только en): кнопка «Трейлер» играет русский трейлер сервиса"
-step open-card-tmdb
-play_trailer_button
-echo "== «Чёрный лотос» (tmdb): в меню «…» есть «Неверный трейлер»"
-report_in_menu 5
-
-echo "== KP без TMDB-тайтла: кнопка «Трейлер» играет русский трейлер сервиса"
-step open-card-no-title
 play_trailer_button
 
 echo "OK: kp-trailers"

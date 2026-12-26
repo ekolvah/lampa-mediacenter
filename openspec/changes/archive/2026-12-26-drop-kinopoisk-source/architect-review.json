@@ -1,0 +1,127 @@
+{
+  "verdict": "approve",
+  "round": 4,
+  "reviewer": "architect-reviewer",
+  "reasoning": "Ready own rows no longer wait for the stock Home, the empty case has its scenario and test, and the wording of the plan agrees across the artifacts.",
+  "classes": {
+    "simpler": {
+      "evidence": "Rechecked for the changed Home only. Wrapping tmdb.main and taking the stock rows from the core's own main adds no new source and no copy of its rows. Rejecting ContentRows.add holds: rows are inserted at row.index and the user's saved order moves named rows (app.min.js Order.arrange, call$1), so own rows could not be kept first.",
+      "result": "ok"
+    },
+    "map": {
+      "evidence": "Script: 150 delta scenarios, 150 map rows, the same set; tests not marked new exist by name; `openspec validate drop-kinopoisk-source --strict` passes. The nine scenarios of «Штатные ряды под своими» each have a row.",
+      "result": "ok"
+    },
+    "red": {
+      "evidence": "Script in round 3: every new or rewritten test is matched by a task pattern; the added «stock portion first when no own rows» matches 2.1. «stock row hides opened film and series» and «stock portion all hidden: next one» match 2.1 and 3.1; both can be green at 2.1, because tmdb.full already remembers the opened card by TMDB id (plugins/kp-reactions-fix.js:840) and a missing KP source only warns (:292). The rest of the task checks is unchanged since round 2.",
+      "result": "ok"
+    },
+    "platform": {
+      "evidence": "Read in the device copy of app.min.js: main$2 returns loadPart after eight named rows and ContentRows.call (18699-18810); partNext drops empty rows and stamps row_name (48751); the screen calls next at the scroll end, not sooner than 1 s after the build (49210); recomend_watch is 20 random films of Recomends.get (59746). ContentRows.attach runs before the stock main when that starts on scroll, so a late row is not put on the screen, as the Risk says. design.md states that whole portions were not timed.",
+      "result": "ok"
+    },
+    "replaced": {
+      "evidence": "The round 3 finding is closed. One or two own rows go out at once, and fill and MIN_FIRST leave together with loadRows and waiter (design.md:82-87, task 2.2). The core asks for the next portion itself when the rows do not fill the screen (app.min.js:45336, 45515, 49208). Only a Home with no own rows waits for the stock main, and there is nothing else to show then. The spec sentence, the scenarios «Рядов торрентов нет» and «Своих рядов нет» and the Risk on the silent news service say the same.",
+      "result": "ok"
+    },
+    "catcher": {
+      "evidence": "The changed part: stock rows on the device are checked by main-recs.sh in Migration step 3 (scenario «Штатные ряды на приставке»), a stock main that gives no rows warns in the console. The rest as in round 2.",
+      "result": "ok"
+    },
+    "length": {
+      "evidence": "«Штатные ряды под своими» is two short paragraphs, each sentence with a scenario; judged by reading, not counted by a tool. The other requirements did not grow.",
+      "result": "ok"
+    },
+    "bespoke": {
+      "evidence": "No new tool for the stock rows: the core's own main and its loader are reused, and the device check joins main-recs.sh. Unchanged otherwise since round 2.",
+      "result": "ok"
+    }
+  },
+  "scenario_coverage": [
+    {
+      "capability": "card-buttons",
+      "scenario": "Торренты с пульта",
+      "reason": "живая проверка `tests/live/kp-trailers.sh`, задача 7.3"
+    },
+    {
+      "capability": "card-buttons",
+      "scenario": "Смотреть из «…» с пульта",
+      "reason": "живая проверка `tests/live/kp-trailers.sh`, задача 7.3"
+    },
+    {
+      "capability": "card-ratings",
+      "scenario": "Рейтинг на приставке",
+      "reason": "живая проверка `tests/live/kp-trailers.sh`, задача 7.3"
+    },
+    {
+      "capability": "card-torrent-filter",
+      "scenario": "Очередь на приставке",
+      "reason": "живая проверка `tests/live/hide-cards.sh`, задача 7.3"
+    },
+    {
+      "capability": "kp-card-trailers",
+      "scenario": "Запуск трейлера пультом",
+      "reason": "живая проверка `tests/live/kp-trailers.sh`, задача 7.3"
+    },
+    {
+      "capability": "kp-card-trailers",
+      "scenario": "Русский трейлер с пульта",
+      "reason": "живая проверка `tests/live/kp-trailers.sh`, задача 7.3"
+    },
+    {
+      "capability": "kp-card-trailers",
+      "scenario": "Трейлер одним нажатием с пульта",
+      "reason": "живая проверка `tests/live/kp-trailers.sh`, задача 7.3"
+    },
+    {
+      "capability": "kp-card-trailers",
+      "scenario": "Трейлер последнего сезона с пульта",
+      "reason": "живая проверка `tests/live/kp-trailers.sh`, задача 7.3"
+    },
+    {
+      "capability": "kp-card-trailers",
+      "scenario": "Русский трейлер карточки TMDB с пульта",
+      "reason": "живая проверка `tests/live/kp-trailers.sh`, задача 7.3"
+    },
+    {
+      "capability": "kp-card-trailers",
+      "scenario": "Пункт в меню на приставке",
+      "reason": "живая проверка `tests/live/kp-trailers.sh`, задача 7.3"
+    },
+    {
+      "capability": "kp-main-opened-movies",
+      "scenario": "Открытый фильм уходит из рядов",
+      "reason": "живая проверка `tests/live/opened-movies.sh`, задача 7.3"
+    },
+    {
+      "capability": "kp-main-opened-series",
+      "scenario": "Открытый сериал уходит из рядов",
+      "reason": "живая проверка `tests/live/opened-series.sh`, задача 7.3"
+    },
+    {
+      "capability": "kp-main-recommendations",
+      "scenario": "Списки на приставке",
+      "reason": "живая проверка `tests/live/main-recs.sh`, задача 7.3"
+    },
+    {
+      "capability": "kp-main-recommendations",
+      "scenario": "Штатные ряды на приставке",
+      "reason": "живая проверка `tests/live/main-recs.sh`, задача 7.3"
+    },
+    {
+      "capability": "kp-main-recommendations",
+      "scenario": "Ряды на приставке",
+      "reason": "живая проверка `tests/live/main-recs.sh`, задача 7.3"
+    },
+    {
+      "capability": "kp-main-torrent-news-row",
+      "scenario": "Ряд на приставке",
+      "reason": "живая проверка `tests/live/torrent-news.sh`, задача 7.3"
+    },
+    {
+      "capability": "kp-main-torrent-seasons-row",
+      "scenario": "Ряд на приставке",
+      "reason": "живая проверка `tests/live/torrent-news.sh`, задача 7.3"
+    }
+  ]
+}
