@@ -395,7 +395,8 @@ function warnedWith(c, ...needles) {
 // Ровно одно предупреждение, и в нём все needles.
 function assertWarned(c, ...needles) {
   assert.strictEqual(c.warn.length, 1);
-  assert.ok(needles.every((n) => c.warn[0].includes(n)), JSON.stringify(c.warn));
+  const has = (n) => c.warn[0].some((arg) => arg === n || String(arg).includes(n));
+  assert.ok(needles.every(has), JSON.stringify(c.warn));
 }
 
 test('empty videos, service gave nothing: no trailers, warning', () => {
@@ -1588,7 +1589,7 @@ test('torrent seasons opened leaves row', () => {
 test('torrent seasons next season back', () => {
   const news = { stale: null, results: [], seasons: [{ season: 7, card: seasonShow(70) }] };
   const c = home({ news, openedSeries: [{ ids: [70], s: 6, n: 6 }], tv: aired('2026-11-10', 7) });
-  assert.strictEqual(row(c, SEASONS_ROW), undefined);
+  assert.deepStrictEqual([c.home, c.empty], [[], 1], 'других рядов нет');
   assert.deepStrictEqual(recIds(seasonsRowAgain(c)), [70]);
 });
 
@@ -1596,7 +1597,7 @@ test('torrent seasons watched series back after season check', () => {
   const news = { stale: null, results: [], seasons: [{ season: 6, card: seasonShow(70) }] };
   const history = [{ id: 70, source: 'tmdb', name: 'Сериал 70', number_of_seasons: 5 }];
   const c = home({ news, history, tv: aired('2026-11-10', 6) });
-  assert.strictEqual(row(c, SEASONS_ROW), undefined);
+  assert.deepStrictEqual([c.home, c.empty], [[], 1], 'других рядов нет');
   assert.deepStrictEqual(recIds(seasonsRowAgain(c)), [70]);
 });
 

@@ -18,28 +18,28 @@
 проверяют её тесты по именам из карты: `node --test --test-name-pattern="<образец>"
 tests/js/kp-reactions-fix.test.js`; ниже дан образец.
 
-- [ ] 2.1 `plugins/kp-reactions-fix.js`: обёртка `tmdb.main` — четыре своих ряда, штатные
+- [x] 2.1 `plugins/kp-reactions-fix.js`: обёртка `tmdb.main` — четыре своих ряда, штатные
   подгрузкой через общий фильтр, `tmdb.list` для «Ещё» рядов
   торрентов, `tmdb.__season_checks` вместо `KP.__season_checks` (design.md, решения 1, 2). Образец:
   `main (starts|scroll)|stock|rows first without|recs row (capped|picks)|recs tv more|no tv recs|missing recomends|empty main|torrent news (failed|timeout|empty|stale|row first|requested)|torrent seasons (row|missing)|torrent rows`.
-- [ ] 2.2 Удалить ряды «Сейчас смотрят», «Топ новинок», жанровые и их память, проход по KP-истории
+- [x] 2.2 Удалить ряды «Сейчас смотрят», «Топ новинок», жанровые и их память, проход по KP-истории
   (`kpWatched`, `spec.history`, `INCOMPLETE`), `loadRows`, `fill`, `MIN_FIRST`, `waiter`, ожидание источника `KP` при запуске. Образец: `late patch` и образец 2.1.
   Коммит группы.
 
 ## 3. Карточка, скрытие, рейтинг
 
-- [ ] 3.1 `patchSourceCards`: память открытых фильмов по TMDB id, сериалов — по TMDB id и `imdb_id`, без `resolveKpId`; скрытие и
+- [x] 3.1 `patchSourceCards`: память открытых фильмов по TMDB id, сериалов — по TMDB id и `imdb_id`, без `resolveKpId`; скрытие и
   проверка сезона без поиска пары; удалить `KP.full`, `enrich`, `resolveTitle`, `resolveKpId`,
   `searchByTitle`, `pickMatch`, `titles`, `normalizeTitle`, `cleanTitle`, `isTvCard` и ветки источника
   `KP`. `isTv`, `isTvAny` и `isSeries` остаются раздельными, без веток `KP` (решение 4). Образец:
   `opened|hidden|series memory|history series|season checks|record with old|series with|recs row (hides|fills|all)|torrent news (skips|keeps|all)|torrent seasons (keeps|watched|next)|no cub.full`.
-- [ ] 3.2 Метка сезона — по id карточки. Образец:
+- [x] 3.2 Метка сезона — по id карточки. Образец:
   `repeat visible|same card id|tv details failed|core source card badge|missing card hook`.
-- [ ] 3.3 Удалить схлопывание закладок (`oneCardPerImdb`, `patchFavorites`). Проверка:
+- [x] 3.3 Удалить схлопывание закладок (`oneCardPerImdb`, `patchFavorites`). Проверка:
   `grep -nE "oneCardPerImdb|patchFavorites" plugins/kp-reactions-fix.js` пуст.
-- [ ] 3.4 Рейтинг: запрос к CUB из `onFull`, метка в `e.body` (решение 3). Запрос — до
+- [x] 3.4 Рейтинг: запрос к CUB из `onFull`, метка в `e.body` (решение 3). Запрос — до
   раннего `return` при карточке без кнопки «Смотреть». Образец: `kp rating`.
-- [ ] 3.5 Шапка плагина и комментарии со ссылками на переименованные требования.
+- [x] 3.5 Шапка плагина и комментарии со ссылками на переименованные требования.
   Проверка: `grep -nE "sources\.KP|'KP'|isTvCard|resolveTitle|resolveKpId" plugins/kp-reactions-fix.js`
   пуст; `node --test tests/js/kp-reactions-fix.test.js` зелёный целиком. Коммит группы.
 
