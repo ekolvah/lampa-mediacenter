@@ -55,7 +55,7 @@ var NEWS_URL = 'torrent_news';
 var SEASONS_URL = 'torrent_seasons';
 var MORE = '.items-line__more, .card-more';
 
-// Признак сериала и ключ тайтла — как isTv и recKey в plugins/kp-reactions-fix.js.
+// Признак сериала (как isTv в plugins/kp-reactions-fix.js) и ключ тайтла.
 function isTv(card) { return !!(card.number_of_seasons || card.first_air_date); }
 function recKey(id, tv) { return id + ':' + (tv ? 'tv' : 'movie'); }
 
@@ -75,14 +75,12 @@ function lines() {
 }
 
 // Ждёт Главную tmdb от двух рядов: столько своих рядов плагин даёт без сервиса новинок (опрос раз в
-// 250 мс, до 20 с). Возвращает момент сборки от старта страницы, мс.
+// 250 мс, до 20 с).
 async function waitHome() {
   var built = await Live.waitFor(function () { return lines().length >= 2; }, 20000);
-  var builtAt = Math.round(performance.now());
   var a = Lampa.Activity.active();
   Live.check(built, 'Главная не собралась: активна ' + a.component + ', источник ' + a.source);
   Live.check(a.source === 'tmdb', 'источник Главной ' + a.source + ', нужен tmdb');
-  return builtAt;
 }
 
 // Нажатие «ОК» пульта на элементе: тот же hover:enter, что шлёт навигатор (как HC.enter).

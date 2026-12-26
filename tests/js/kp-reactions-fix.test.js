@@ -259,11 +259,6 @@ function row(c, title, parts = c.home[0]) {
   return parts.find((part) => part.title.split(' · ')[0] === title);
 }
 
-// Названия карточек ряда.
-function names(part) {
-  return part.results.map((card) => card.title);
-}
-
 // Двойник jQuery-элемента, который создаёт плагин: разметка и обработчики событий.
 function element(html) {
   return { html, handlers: {}, on(ev, fn) { this.handlers[ev] = fn; return this; } };

@@ -22,7 +22,7 @@
     var rating = parseFloat(found && found.kp_rating);
     Live.check(rating > 0, 'CUB не дал kp_rating для «' + card.title + '»: ' + JSON.stringify(found || answer).slice(0, 200));
     var want = rating >= 10 ? '10' : rating.toFixed(1);
-    Lampa.Activity.push({ url: '', component: 'full', source: 'tmdb', method: 'movie', id: card.id, card: { id: card.id, source: 'tmdb' } });
+    Lampa.Activity.push(Object.assign({ url: '', component: 'full' }, tmdbCard('movie', card.id)));
     var text = null;
     var shown = await Live.waitFor(function () {
       var a = Lampa.Activity.active();

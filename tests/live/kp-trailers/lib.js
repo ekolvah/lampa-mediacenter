@@ -1,8 +1,8 @@
 // Помощники шагов kp-trailers; tests/live/lib.sh (step) подклеивает файл к каждому шагу.
 
-// Параметры карточки источника ядра (tmdb, cub): id — TMDB id, method — movie или tv.
-function sourceCard(source, method, id) {
-  return { id: id, method: method, card: { id: id, source: source }, source: source };
+// Параметры карточки tmdb: id — TMDB id, method — movie или tv.
+function tmdbCard(method, id) {
+  return { id: id, method: method, card: { id: id, source: 'tmdb' }, source: 'tmdb' };
 }
 
 // Ответ full карточки через диспетчер движка (с видео от plugins/kp-reactions-fix.js).
@@ -45,7 +45,7 @@ async function serviceFirst(params, full) {
   return first;
 }
 
-// Открыть карточку (params — sourceCard), дождаться в ней кнопки «Трейлеры» и фокуса пульта на «Трейлер».
+// Открыть карточку (params — tmdbCard), дождаться в ней кнопки «Трейлеры» и фокуса пульта на «Трейлер».
 // «Трейлер» — первая кнопка строки (plugins/kp-reactions-fix.js, spec kp-card-trailers): нет фокуса
 // на ней — движок сменил .view--trailer или кнопок плагина нет.
 // Сбрасывает ролик сервиса прошлой карточки (Activity.push страницу не перезагружает): шаг,

@@ -169,7 +169,7 @@
     return !!x && typeof x === 'object' && !Array.isArray(x);
   }
 
-  // Причина сбоя «no Lampa.<путь>, …» для путей от Lampa ('Account.Bookmarks.get'), где нет функции;
+  // Причина сбоя «no Lampa.<путь>, …» для путей от Lampa ('Api.sources.tmdb.main'), где нет функции;
   // '' — все на месте.
   function missingFns(paths) {
     var missing = paths.filter(function (path) {
@@ -271,12 +271,11 @@
 
   // Список «Трейлеры»: видео TMDB, первым — русский трейлер сервиса; у сериала с последним
   // сезоном N ≥ 2 — трейлер сезона N, при отказе сервиса — из видео сезона в TMDB.
-  function trailers(result, title, videos, season, done) {
-    var list = (videos && videos.results) || [];
+  function trailers(result, title, season, done) {
+    var list = (result.videos && result.videos.results) || [];
     if (!list.length) {
       console.warn('kp-reactions-fix: no videos', title.method, title.id);
     }
-    result.videos = videos;
     var hasRu = list.some(function (v) { return v.iso_639_1 === 'ru'; });
     var movie = result.movie;
     var tv = title.method === 'tv';
@@ -512,7 +511,6 @@
     });
   }
 
-  // «Трейлер» и «Торренты» встают на место «Смотреть», а он уходит в меню «…» (spec card-buttons).
   // Рейтинг Кинопоиска карточки tmdb/cub — в метку ядра .rate--kp (spec card-ratings): карточку не
   // задерживает. Его отдаёт CUB: тайтл по id, а с русским оригиналом — поиск, где берётся результат с
   // id карточки (design.md drop-kinopoisk-source, решение 3). Рейтинга нет — метки нет; ответ не
@@ -543,6 +541,7 @@
     }, false, { cache: { life: DAY } });
   }
 
+  // «Трейлер» и «Торренты» встают на место «Смотреть», а он уходит в меню «…» (spec card-buttons).
   // «Смотреть» удаляется из DOM, а не скрывается: onGroupButtons движка снимает с него hide
   // при каждом возврате в карточку.
   function onFull(e) {
@@ -569,12 +568,9 @@
   // Карточки источников ядра tmdb и cub (spec kp-card-trailers, «Трейлеры карточки TMDB»): id
   // карточки — TMDB id, видео и реакции уже в ответе full, трейлеры ставятся до отрисовки.
   function patchSourceCards() {
-    var missing = [['tmdb.full', tmdb && tmdb.full], ['cub.full', cub && cub.full],
-      ['tmdb.videos', tmdb && tmdb.videos], ['tmdb.get', tmdb && tmdb.get]]
-      .filter(function (f) { return typeof f[1] !== 'function'; })
-      .map(function (f) { return f[0]; });
-    if (missing.length) {
-      return console.error('kp-reactions-fix: no trailers for tmdb and cub cards, opening does not hide the title on main, missing', missing.join(', '));
+    var missing = missingFns(['Api.sources.tmdb.full', 'Api.sources.cub.full', 'Api.sources.tmdb.videos', 'Api.sources.tmdb.get']);
+    if (missing) {
+      return console.error('kp-reactions-fix: no trailers for tmdb and cub cards, opening does not hide the title on main:', missing);
     }
 
     [tmdb, cub].forEach(function (source) {
@@ -591,7 +587,7 @@
           if (!result || !result.movie) return oncomplite(result);
           if (title.method === 'tv') rememberSeries([title.id, result.movie.imdb_id], number);
           else if (title.method === 'movie') rememberOpened(title.id);
-          trailers(result, title, result.videos, season, function () { oncomplite(result); });
+          trailers(result, title, season, function () { oncomplite(result); });
         }
 
         trailerSeason(title, function (last, raw) {

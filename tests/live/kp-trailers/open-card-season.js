@@ -2,7 +2,7 @@
   // Сериал tmdb «Джентльмены» (tv/236235): последний вышедший сезон — 2-й, в TMDB есть русский
   // трейлер 1-го. Первым в «Трейлерах» стоит ролик 2-го сезона: от сервиса, а если сервис не дал —
   // Trailer 2-го сезона из TMDB (change series-last-season-trailer).
-  var card = sourceCard('tmdb', 'tv', 236235);
+  var card = tmdbCard('tv', 236235);
   var full = await cardFull(card);
   var videos = (full.videos && full.videos.results) || [];
   Live.check(videos.length, 'нет видео для ' + card.id);

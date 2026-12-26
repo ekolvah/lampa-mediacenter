@@ -63,9 +63,9 @@ tests/js/kp-reactions-fix.test.js`; ниже дан образец.
 
 ## 6. Verify
 
-- [ ] 6.1 `/simplify`, коммит правок.
-- [ ] 6.2 `openspec validate --strict --all`.
-- [ ] 6.3 `pre-commit run --hook-stage manual --all-files --show-diff-on-failure`.
+- [x] 6.1 `/simplify`, коммит правок.
+- [x] 6.2 `openspec validate --strict --all`.
+- [x] 6.3 `pre-commit run --hook-stage manual --all-files --show-diff-on-failure`.
 
 ## 7. Deliver
 
