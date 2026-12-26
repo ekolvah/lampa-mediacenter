@@ -69,7 +69,7 @@ tests/js/kp-reactions-fix.test.js`; ниже дан образец.
 
 ## 7. Deliver
 
-- [ ] 7.1 `agent-process archive_change drop-kinopoisk-source`, затем
+- [x] 7.1 `agent-process archive_change drop-kinopoisk-source`, затем
   `gh pr create --title "feat: drop-kinopoisk-source" --body-file <отчёт>`. В отчёте — tracking issue
   простой ссылкой, карта, принципы §I, §IV, §VII.
 - [ ] 7.2 `gh pr merge <PR> --auto --squash`, `agent-process wait_for_pr <PR>`. Не больше трёх раундов
