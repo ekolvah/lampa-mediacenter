@@ -5,6 +5,7 @@
   // а число новинок ряда «Сейчас смотрят» зависит от коллекции (issue #85).
   var line = HC.owned();
   var start = line.data.results.length;
+  var left = Math.min(start, 3);  // ряд торрентов после фильтра бывает короче трёх
   var guard = start;
   while (line.data.results.length > 3 && guard--) {
     await HC.hide(line, HC.focusedCard(line));
@@ -12,8 +13,8 @@
   HC.check(line.data.results.length <= 3, '«' + line.data.title + '»: лимит скрытий исчерпан, результатов ' +
     line.data.results.length + ' из ' + start);
   var cards = HC.cards(line);
-  HC.check(cards.length === 3, '«' + line.data.title + '»: карточек ' + cards.length + ' вместо 3');
+  HC.check(cards.length === left, '«' + line.data.title + '»: карточек ' + cards.length + ' вместо ' + left);
   cards.forEach(function (it, i) { HC.check(it.data === line.data.results[i], 'карточки не по порядку результатов'); });
   HC.check(line.more && line.items[line.items.length - 1] === line.more, 'в конце ряда нет «Ещё»');
-  return 'ok: «' + line.data.title + '» 3 карточки + Ещё';
+  return 'ok: «' + line.data.title + '» ' + left + ' карточки + Ещё';
 })()
