@@ -57,7 +57,7 @@ tests/js/kp-reactions-fix.test.js`; ниже дан образец.
 
 ## 5. Документы
 
-- [ ] 5.1 `docs/external-quotas.md`, `docs/lampa-config-review.md`, `docs/jacred-on-ugoos.md`,
+- [x] 5.1 `docs/external-quotas.md`, `docs/lampa-config-review.md`, `docs/jacred-on-ugoos.md`,
   `tools/README.md`, `CLAUDE.md`: состояние без источника `KP`; квота Кинопоиска уходит, запрос рейтинга
   к CUB добавляется, у расхода TMDB на Главной пометка «замер до штатных рядов». Проверка: `python scripts/ci_check.py`. Коммит группы.
 
