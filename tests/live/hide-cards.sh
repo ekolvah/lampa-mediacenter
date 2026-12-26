@@ -55,6 +55,8 @@ echo "== шаг 1: вердикты из кэша применены очере�
 step warm-cache
 
 echo "== шаг 2: скрыта карточка под фокусом"
+# Ряд «Рекомендуем посмотреть фильмы»: у рядов торрентов после фильтра может не быть запаса для добора.
+python tools/ui.py --keys "DPAD_DOWN x2" --expect items_line
 step hide-focused
 python tools/ui.py --keys "DPAD_RIGHT,DPAD_LEFT" --expect items_line
 step focus-in-row
