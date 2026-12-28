@@ -407,6 +407,19 @@ def test_unaccepted_state_reads_window(
     assert titles(news) == []
 
 
+def test_state_skips_collections_without_records(tmp_path: Path) -> None:
+    path = tmp_path / "state.json"
+    news, *_ = make(
+        page(
+            collection("old", *on_trackers("Вывоз", "2026-10-01")),
+            collection("k", *on_trackers("Фьорд", "2026-11-25")),
+        ),
+        state_path=path,
+    )
+    news.poll()
+    assert list(json.loads(path.read_text(encoding="utf-8"))["keys"]) == ["k"]
+
+
 def test_state_write_failure_fails_poll(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     state = tmp_path / "missing" / "state.json"
     news, feed, _, _ = make(

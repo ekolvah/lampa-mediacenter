@@ -25,7 +25,7 @@
 
 ## 3. Verify
 
-- [ ] 3.1 `/simplify`, коммит его правок.
+- [x] 3.1 `/simplify`, коммит его правок.
 - [ ] 3.2 `openspec validate --strict --all` и
   `pre-commit run --hook-stage manual --all-files --show-diff-on-failure`.
 

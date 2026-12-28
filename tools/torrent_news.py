@@ -407,7 +407,8 @@ class News:
                 collections += 1
             if not answer["nextread"]:
                 break
-        self._by_key.update(changed)
+        # Пустая коллекция заменяет прежние записи своего `Key`, но сама не хранится.
+        self._by_key = {k: records for k, records in (self._by_key | changed).items() if records}
         self._cursor = cursor
         lists, match_error = self._rebuild(now)
         log.info(
@@ -432,7 +433,6 @@ class News:
                 del records[key]
                 if isinstance(self._matches.get(key), dict):
                     del self._matches[key]
-        self._by_key = {k: records for k, records in self._by_key.items() if records}
 
     def _merged(self) -> dict[RecordKey, Releases]:
         """Склейка по названию через все `Key`; карточки исчезнувших записей забываются."""
@@ -457,19 +457,16 @@ class News:
         self._tv_searches, self._tv = {}, {}
         for key, record in self._merged().items():
             kind = kinds[key[0]]
-            error = None
             try:
                 card = self._match(key, kind, record, now, search)
             except (TmdbError, FeedError) as err:
-                source = "TMDB" if isinstance(err, TmdbError) else "JacRed search"
-                card, error = (
-                    None,
-                    f"{source} failed for {record.name!r} ({kind.label} {record.tag}): {err}",
-                )
-            if error:
                 # Следующий опрос ищет запись снова: ошибка не запоминается (spec).
-                log.error("%s", error)
-                match_error = error
+                source = "TMDB" if isinstance(err, TmdbError) else "JacRed search"
+                match_error = (
+                    f"{source} failed for {record.name!r} ({kind.label} {record.tag}): {err}"
+                )
+                log.error("%s", match_error)
+                continue
             if card is None:
                 continue
             same = by_id[kind.field]
