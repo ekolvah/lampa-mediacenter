@@ -53,3 +53,4 @@ pr,change,task_id,start,merged_at,hours,agent_hours,lines,plan_rounds,code_round
 205,opened-memory-no-limit,issue-204,2026-12-19T19:42:11Z,2026-12-20T05:13:58Z,9.53,,793,2,1,12.2783,137,3,2,3,agent_hours: no reset-free active time of e99a7bd3-7365-4599-af07-c2236425aba9
 207,recs-top-rated-pool,issue-206,2026-12-23T16:31:36Z,2026-12-23T19:49:37Z,3.30,0.49,361,4,1,9.0070,137,1,0,2,
 210,drop-kinopoisk-source,issue-209,2026-12-26T12:03:00Z,2026-12-26T20:30:23Z,8.46,2.18,8237,4,1,100.1773,633,17,5,54,
+213,torrent-seasons-undated-year,issue-212,2026-12-28T06:32:56Z,2026-12-28T15:15:53Z,8.72,0.68,397,1,1,10.5204,117,2,0,3,
