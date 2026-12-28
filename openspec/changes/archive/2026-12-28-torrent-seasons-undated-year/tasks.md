@@ -40,7 +40,7 @@
 
 ## 5. Deliver
 
-- [ ] 5.1 `agent-process archive_change torrent-seasons-undated-year`, `gh pr create --title "fix:
+- [x] 5.1 `agent-process archive_change torrent-seasons-undated-year`, `gh pr create --title "fix:
   torrent-seasons-undated-year" --body-file <report>` (issue — простой ссылкой),
   `agent-process wait_for_pr <PR>`; автослияние после одобрения включает `auto-merge.yml`.
 
