@@ -2,8 +2,8 @@
 
 Раз в час читает изменения локального JacRed (`/sync/fdb/torrents`, нужен `opensync`) и
 отбирает фильмы и сезоны сериалов, у которых за 30 дней появились первые качественные раздачи на
-3+ трекерах. Сопоставляет их с TMDB (сезон — с датой выхода не раньше чем за 60 дней до первой
-раздачи) и отдаёт `GET /news` → `{"stale": null | причина, "results": [карточка TMDB, …],
+3+ трекерах. Сопоставляет их с TMDB (сезон — по дате выхода, правило в `_season`) и отдаёт
+`GET /news` → `{"stale": null | причина, "results": [карточка TMDB, …],
 "seasons": [{"season": номер, "card": карточка сериала TMDB}, …]}` по убыванию раздающих.
 Слушает только 127.0.0.1:9119, клиент — плагин Lampa `kp-reactions-fix` на той же приставке.
 Курсор, записи окна и их карточки TMDB после каждого удачного опроса — в `state.json` рядом с
@@ -46,7 +46,7 @@ MIN_QUALITY = 1080
 EXCLUDED_TRACKERS = frozenset({"knaben", "subsplease", "toloka", "mazepa"})
 FILM_TYPES = frozenset({"movie", "multfilm"})
 SERIES_TYPES = frozenset({"serial", "multserial", "docuserial", "tvshow"})
-SEASON_LEAD = timedelta(days=60)
+SEASON_LEAD = timedelta(days=365)
 NOT_FOUND_RETRY = timedelta(days=1)
 STALE_POLL = timedelta(hours=2)
 STALE_COLLECTIONS = timedelta(hours=48)
@@ -522,18 +522,24 @@ class News:
         return Miss("no match") if card is None else card
 
     def _season(self, record: Releases) -> dict[str, Any] | Miss:
-        """Сезон подтверждён датой TMDB не раньше чем за 60 дней до первой раздачи (решение 4)."""
+        """Дата сезона в TMDB — не раньше чем за `SEASON_LEAD` до первой раздачи.
+
+        Сезон без даты подходит, если идёт после всех сезонов с датой: TMDB заводит новый сезон
+        раньше, чем заполняет дату (design.md torrent-seasons-undated-year).
+        """
         limit = record.first - SEASON_LEAD
         old = None
         for card in self._named(record, SEASONS.fields, self._search_tv, lambda _: True):
-            aired = _date(self._air_date(card, record.tag))
-            if aired is None:
-                continue
-            if aired >= limit:
+            dates = self._air_dates(card, record.tag)
+            aired = dates.get(record.tag)
+            last = max((n for n, date in dates.items() if date), default=0)
+            undated_last = record.tag in dates and 0 < last < record.tag
+            if undated_last or (aired and aired >= limit):
                 return card
             old = old or aired
         if old is not None:
-            return Miss(f"aired {old:%Y-%m-%d}, over 60 days before first release", final=True)
+            lead = f"over {SEASON_LEAD.days} days before first release"
+            return Miss(f"aired {old:%Y-%m-%d}, {lead}", final=True)
         return Miss("no match with air date")
 
     def _search_tv(self, query: str, _tag: int | None) -> list[dict[str, Any]]:
@@ -541,13 +547,14 @@ class News:
             self._tv_searches[query] = self._tmdb.search_tv(query)
         return self._tv_searches[query]
 
-    def _air_date(self, card: dict[str, Any], number: int) -> Any:
+    def _air_dates(self, card: dict[str, Any], number: int) -> dict[int, datetime | None]:
+        """Даты сезонов сериала; для 1-го сезона хватает карточки поиска, без `tv/{id}`."""
         if number == 1:
-            return card.get("first_air_date")
+            return {1: _date(card.get("first_air_date"))}
         if card["id"] not in self._tv:
             self._tv[card["id"]] = self._tmdb.tv(card["id"])
         seasons = self._tv[card["id"]].get("seasons") or ()
-        return next((s.get("air_date") for s in seasons if s.get("season_number") == number), None)
+        return {s.get("season_number", 0): _date(s.get("air_date")) for s in seasons}
 
     def answer(self) -> dict[str, Any]:
         """Ответ `/news`; `stale` считается сейчас, а не опросом (решение 6)."""
