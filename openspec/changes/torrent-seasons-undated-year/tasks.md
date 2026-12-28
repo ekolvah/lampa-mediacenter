@@ -17,9 +17,9 @@
 
 ## 2. Сервис
 
-- [ ] 2.1 `tools/torrent_news.py`: design.md, решения 1–4; докстринги и текст причины в логе. Проверка:
+- [x] 2.1 `tools/torrent_news.py`: design.md, решения 1–4; докстринги и текст причины в логе. Проверка:
   `python -m pytest tests/test_torrent_news.py`.
-- [ ] 2.2 `docs/jacred-on-ugoos.md`, «Новинки на торрентах»: порог и сезон без даты. Проверка:
+- [x] 2.2 `docs/jacred-on-ugoos.md`, «Новинки на торрентах»: порог и сезон без даты. Проверка:
   `python scripts/ci_check.py --only links`; коммит группы.
 
 ## 3. Verify
