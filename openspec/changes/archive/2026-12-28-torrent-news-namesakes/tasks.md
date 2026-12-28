@@ -26,7 +26,7 @@
 ## 3. Verify
 
 - [x] 3.1 `/simplify`, коммит его правок.
-- [ ] 3.2 `openspec validate --strict --all` и
+- [x] 3.2 `openspec validate --strict --all` и
   `pre-commit run --hook-stage manual --all-files --show-diff-on-failure`.
 
 ## 4. Приставка
@@ -39,7 +39,7 @@
 
 ## 5. Deliver
 
-- [ ] 5.1 `agent-process archive_change torrent-news-namesakes`, `gh pr create --title "fix:
+- [x] 5.1 `agent-process archive_change torrent-news-namesakes`, `gh pr create --title "fix:
   torrent-news-namesakes" --body-file <report>` (issue — простой ссылкой),
   `gh pr merge <PR> --auto --squash`, `agent-process wait_for_pr <PR>`.
 
