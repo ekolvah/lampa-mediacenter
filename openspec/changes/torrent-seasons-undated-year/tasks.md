@@ -30,11 +30,12 @@
 
 ## 4. Приставка
 
-- [ ] 4.1 Снапшот по docs/snapshots-convention.md (`torrent_news.py` и
+- [x] 4.1 Снапшот по docs/snapshots-convention.md (`torrent_news.py` и
   `state.json` из `/data/debian/opt/torrent-news/`),
   `adb push tools/torrent_news.py`, перезапуск сервиса (docs/jacred-on-ugoos.md), дождаться конца
   первого опроса (~20 мин). Проверка: `bash tests/live/torrent-news.sh service home more`, а в
-  `seasons` есть шесть сериалов из design.md (решения 1 и 2), пока они в окне, и нет отсеянных из
+  `seasons` есть шесть сериалов из design.md (решения 1 и 2), пока они в окне (вышли пять: у «Титанов» 5 нашлась
+  раздача старше окна), и нет отсеянных из
   решения 1; итог — в `NOTES.md` снапшота и в отчёт PR.
 
 ## 5. Deliver
