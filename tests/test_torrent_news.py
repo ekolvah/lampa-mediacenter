@@ -900,7 +900,7 @@ def test_old_season_rejected_and_retried_after_day(caplog: pytest.LogCaptureFixt
 
 def test_refused_namesake_does_not_hide_new_season() -> None:
     ted, cartoon = TED
-    tmdb = FakeTmdb(tv_answers={"Третий лишний": [ted]})
+    tmdb = FakeTmdb(tv_answers={"Третий лишний": [ted], "ted": [ted]})
     news, _, _, clock = make(
         page(collection("a", *serial("Третий лишний", "2026-12-05", [1], original="ted"))),
         page(collection("b", *serial("Третий лишний", "2026-12-20", [1], original="ted 2"))),

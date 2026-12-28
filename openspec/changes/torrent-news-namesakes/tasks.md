@@ -18,9 +18,9 @@
 
 ## 2. Сервис
 
-- [ ] 2.1 `tools/torrent_news.py`: design.md, решения 1–6. Проверка:
+- [x] 2.1 `tools/torrent_news.py`: design.md, решения 1–6. Проверка:
   `python -m pytest tests/test_torrent_news.py`.
-- [ ] 2.2 `docs/jacred-on-ugoos.md`, «Новинки на торрентах»: проверка старых раздач, причина в `stale`,
+- [x] 2.2 `docs/jacred-on-ugoos.md`, «Новинки на торрентах»: проверка старых раздач, причина в `stale`,
   ~30 минут первого опроса. Проверка: `python scripts/ci_check.py --only links`; коммит группы.
 
 ## 3. Verify
