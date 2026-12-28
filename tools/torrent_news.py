@@ -457,16 +457,19 @@ class News:
         self._tv_searches, self._tv = {}, {}
         for key, record in self._merged().items():
             kind = kinds[key[0]]
+            error = None
             try:
                 card = self._match(key, kind, record, now, search)
             except (TmdbError, FeedError) as err:
-                # Следующий опрос ищет запись снова: ошибка не запоминается (spec).
                 source = "TMDB" if isinstance(err, TmdbError) else "JacRed search"
-                match_error = (
-                    f"{source} failed for {record.name!r} ({kind.label} {record.tag}): {err}"
+                card, error = (
+                    None,
+                    f"{source} failed for {record.name!r} ({kind.label} {record.tag}): {err}",
                 )
-                log.error("%s", match_error)
-                continue
+            if error:
+                # Следующий опрос ищет запись снова: ошибка не запоминается (spec).
+                log.error("%s", error)
+                match_error = error
             if card is None:
                 continue
             same = by_id[kind.field]
