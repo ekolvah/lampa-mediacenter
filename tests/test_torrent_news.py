@@ -745,7 +745,7 @@ def test_movie_and_anime_not_seasons() -> None:
 
 
 @pytest.mark.parametrize(
-    ("air_date", "listed"), [("2026-11-19", True), ("2026-09-21", True), ("2026-09-20", False)]
+    ("air_date", "listed"), [("2026-11-19", True), ("2025-11-20", True), ("2025-11-19", False)]
 )
 def test_season_confirmed_by_air_date(air_date: str, listed: bool) -> None:
     news, *_ = make(
@@ -754,6 +754,16 @@ def test_season_confirmed_by_air_date(air_date: str, listed: bool) -> None:
     news.poll()
     want = [{"season": 6, "card": POLAR}] if listed else []
     assert news.answer()["seasons"] == want
+
+
+def test_undated_last_season_listed() -> None:
+    found = {"id": 9, "name": "Следопыт", "original_name": "", "first_air_date": "2018-01-01"}
+    dates = ["2018-01-01", "2020-01-01", "2022-01-01", None]
+    seasons = [{"season_number": n, "air_date": d} for n, d in enumerate(dates, 1)]
+    tmdb = FakeTmdb(tv_answers={"Следопыт": [found]}, details={9: {"seasons": seasons}})
+    news, *_ = make(page(collection("k", *serial("Следопыт", "2026-11-25", [4]))), tmdb=tmdb)
+    news.poll()
+    assert news.answer()["seasons"] == [{"season": 4, "card": found}]
 
 
 def test_old_season_rejected_not_retried(caplog: pytest.LogCaptureFixture) -> None:
@@ -793,6 +803,23 @@ def test_pack_seasons_share_tmdb_requests() -> None:
     [
         (2, "2026-11-01", [{"season_number": 1, "air_date": "2010-01-01"}]),
         (2, "2026-11-01", [{"season_number": 2, "air_date": None}]),
+        (
+            2,
+            "2026-11-01",
+            [
+                {"season_number": 0, "air_date": "2026-10-01"},
+                {"season_number": 2, "air_date": None},
+            ],
+        ),
+        (
+            2,
+            "2026-11-01",
+            [
+                {"season_number": 1, "air_date": "2010-01-01"},
+                {"season_number": 2, "air_date": None},
+                {"season_number": 3, "air_date": "2026-11-01"},
+            ],
+        ),
         (1, None, []),
     ],
 )

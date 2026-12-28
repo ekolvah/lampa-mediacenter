@@ -6,12 +6,12 @@
 
 ## 1. RED
 
-- [ ] 1.1 `tests/test_torrent_news.py` по таблице ниже:
+- [x] 1.1 `tests/test_torrent_news.py` по таблице ниже:
   - `test_season_confirmed_by_air_date`: граница — 2025-11-20 подходит, 2025-11-19 нет;
   - `test_undated_last_season_listed`: сезоны 1–3 с датами, 4-й с `air_date` `null`, раздача 4-го;
   - `test_missing_season_or_air_date_rejected`: добавить случаи «2-й без даты между 1-м и 3-м с датами»
     и «дата есть только у сезона 0».
-- [ ] 1.2 `agent-process check_red` с node ids `test_season_confirmed_by_air_date[2025-11-20-True]` и
+- [x] 1.2 `agent-process check_red` с node ids `test_season_confirmed_by_air_date[2025-11-20-True]` и
   `test_undated_last_season_listed`, коммит RED. Остальные зелёные и до правки (сторожат design.md,
   решения 1 и 2) и сюда не входят.
 
