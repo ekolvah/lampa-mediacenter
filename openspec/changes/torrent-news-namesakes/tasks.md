@@ -5,7 +5,7 @@
 
 ## 1. RED
 
-- [ ] 1.1 `tests/test_torrent_news.py` по таблице ниже. Двойник `FakeFeed` получает `search(name)`: он
+- [x] 1.1 `tests/test_torrent_news.py` по таблице ниже. Двойник `FakeFeed` получает `search(name)`: он
   отдаёт без отбора раздачи отданных страниц и `base` (база JacRed шире окна), исключение для
   названия бросает `_raise_or()`. Адаптер — `test_jacred_adapter_search` на заглушке `tmdb_stub()`:
   с двумя раздачами из design.md, решение 2: путь, `exact=true`, `collection_releases()` находит в ответе
@@ -13,7 +13,7 @@
   `test_jacred_adapter_maps_refused_connection`. В `test_first_quality_release_older_than_window` и
   `test_season_older_than_window_not_listed` свежие раздачи — на всех `TRACKERS3`, чтобы отсеять запись
   могла только старая.
-- [ ] 1.2 `agent-process check_red` с node ids новых тестов, кроме `test_expired_first_release_rechecks_film`:
+- [x] 1.2 `agent-process check_red` с node ids новых тестов, кроме `test_expired_first_release_rechecks_film`:
   он от регресса и зелёный до правки. Коммит RED.
 
 ## 2. Сервис
