@@ -37,6 +37,7 @@ from torrent_news import (  # noqa: E402
     Releases,
     TmdbError,
     build_server,
+    collection_releases,
     main,
     save_state,
     to_filetime,
@@ -100,12 +101,15 @@ def on_trackers(name: str, created: str, trackers: tuple[str, ...] = TRACKERS3, 
 
 class FakeFeed:
     """Отдаёт страницы по очереди; исключение в очереди бросается; пустая очередь — пустая
-    страница или вызов `then`."""
+    страница или вызов `then`. `search` отдаёт без отбора раздачи отданных страниц и `base`: база
+    JacRed шире окна; исключение для названия в `errors` бросается."""
 
     def __init__(self, *pages: dict[str, Any] | Exception, then: Any = None) -> None:
         self.pages = list(pages)
         self.then = then
         self.times: list[int] = []
+        self.base: list[dict[str, Any]] = []
+        self.errors: dict[str, Exception] = {}
 
     def page(self, time: int) -> dict[str, Any]:
         self.times.append(time)
@@ -114,7 +118,12 @@ class FakeFeed:
         item = self.pages.pop(0)
         if isinstance(item, Exception):
             raise item
+        for one in item["collections"]:
+            self.base.extend(one["Value"]["torrents"].values())
         return item
+
+    def search(self, name: str) -> list[dict[str, Any]]:
+        return list(_raise_or(self.errors.get(name, self.base)))
 
 
 def serial(name: str, created: str, seasons: Any, **kw: Any) -> list:
@@ -398,6 +407,19 @@ def test_unaccepted_state_reads_window(
     assert titles(news) == []
 
 
+def test_state_skips_collections_without_records(tmp_path: Path) -> None:
+    path = tmp_path / "state.json"
+    news, *_ = make(
+        page(
+            collection("old", *on_trackers("Вывоз", "2026-10-01")),
+            collection("k", *on_trackers("Фьорд", "2026-11-25")),
+        ),
+        state_path=path,
+    )
+    news.poll()
+    assert list(json.loads(path.read_text(encoding="utf-8"))["keys"]) == ["k"]
+
+
 def test_state_write_failure_fails_poll(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     state = tmp_path / "missing" / "state.json"
     news, feed, _, _ = make(
@@ -482,7 +504,7 @@ def test_two_trackers_not_news() -> None:
 
 def test_first_quality_release_older_than_window() -> None:
     old = release("Вывоз", "rutor", "2026-10-20")
-    news, *_ = make(page(collection("k", old, *on_trackers("Вывоз", "2026-12-04", TRACKERS3[1:]))))
+    news, *_ = make(page(collection("k", old, *on_trackers("Вывоз", "2026-12-04"))))
     news.poll()
     assert titles(news) == []
 
@@ -570,6 +592,109 @@ def test_same_tmdb_id_listed_once() -> None:
     )
     news.poll()
     assert [card["id"] for card in news.answer()["results"]] == [77]
+
+
+# --- Старые раздачи ---
+
+TED = [
+    {"id": 1, "name": "Третий лишний", "original_name": "ted", "first_air_date": "2024-01-11"},
+    {"id": 2, "name": "Третий лишний", "original_name": "ted 2", "first_air_date": "2026-12-17"},
+]
+TED_OLD = collection("a", *serial("Третий лишний", "2024-01-11", [1], original="ted"))
+TED_NEW = collection("b", *serial("Третий лишний", "2026-12-18", [1], original="ted 2"))
+GARFIELD = {"id": 3, "name": "Гарфилд", "original_name": "", "first_air_date": "2026-12-11"}
+GARFIELDS = collection(
+    "k", *serial("Гарфилд", "2025-03-10", None)[:1], *serial("Гарфилд", "2026-12-12", [1])
+)
+
+
+@pytest.mark.parametrize(
+    ("collections", "card"),
+    [((TED_OLD, TED_NEW), TED[1]), ((TED_NEW, TED_OLD), TED[1]), ((GARFIELDS,), GARFIELD)],
+    ids=["old_first", "new_first", "one_collection"],
+)
+def test_old_namesake_does_not_hide_new_season(collections: Any, card: dict[str, Any]) -> None:
+    news, *_ = make(
+        page(*collections),
+        tmdb=FakeTmdb(tv_answers={card["name"]: [card]}),
+        clock=Clock(datetime(2026, 12, 28, tzinfo=UTC)),
+    )
+    news.poll()
+    assert news.answer()["seasons"] == [{"season": 1, "card": card}]
+
+
+def test_old_release_outside_window_rejects_season(caplog: pytest.LogCaptureFixture) -> None:
+    news, feed, _, _ = make(
+        page(collection("k", *serial("Титаны", "2026-11-30", [5], original="Титаны"))),
+        tmdb=FakeTmdb(
+            details={5000: {"seasons": [{"season_number": 5, "air_date": "2026-09-13"}]}}
+        ),
+        clock=Clock(datetime(2026, 12, 28, tzinfo=UTC)),
+    )
+    feed.base += serial("Титаны", "2026-09-15", [5], original="Titany")[:1]
+    with caplog.at_level(logging.WARNING):
+        news.poll()
+    assert seasons_of(news) == []
+    assert warned(caplog, "Титаны", "5", "2026-09-15")
+
+
+def test_old_release_margin_before_film_date() -> None:
+    card = {"id": 6, "title": "Вывоз", "original_title": "", "release_date": "2026-12-01"}
+    lists = {}
+    for created in ("2026-11-01", "2026-10-31"):
+        news, feed, _, _ = make(
+            page(collection("k", *on_trackers("Вывоз", "2026-12-02"))),
+            tmdb=FakeTmdb({("Вывоз", 2026): [card]}),
+        )
+        feed.base.append(release("Вывоз", "rutor", created))
+        news.poll()
+        lists[created] = titles(news)
+    assert lists == {"2026-11-01": [], "2026-10-31": ["Вывоз"]}
+
+
+def test_expired_collection_rechecks_film() -> None:
+    second = collection("b", *on_trackers("Вывоз", "2026-11-20"))
+    news, _, _, clock = make(
+        page(collection("a", *on_trackers("Вывоз", "2026-11-06")), second), page(), page(second)
+    )
+    news.poll()
+    assert titles(news) == ["Вывоз"]
+    clock.now = datetime(2026, 12, 7, tzinfo=UTC)
+    news.poll()
+    assert titles(news) == []
+    clock.now += timedelta(hours=1)
+    news.poll()
+    assert titles(news) == []
+
+
+def test_expired_first_release_rechecks_film() -> None:
+    both = collection("k", *on_trackers("Вывоз", "2026-11-06"), *on_trackers("Вывоз", "2026-11-20"))
+    news, _, _, clock = make(page(both), page(both))
+    news.poll()
+    assert titles(news) == ["Вывоз"]
+    clock.now = datetime(2026, 12, 7, tzinfo=UTC)
+    news.poll()
+    assert titles(news) == []
+
+
+def test_jacred_search_error_skips_one_film(caplog: pytest.LogCaptureFixture) -> None:
+    news, feed, _, clock = make(
+        page(
+            collection("a", *on_trackers("Вывоз", "2026-11-25")),
+            collection("b", *on_trackers("Фьорд", "2026-11-25")),
+        )
+    )
+    feed.errors["Вывоз"] = FeedError("HTTP 500")
+    with caplog.at_level(logging.ERROR):
+        news.poll()
+    assert titles(news) == ["Фьорд"]
+    assert "HTTP 500" in news.answer()["stale"]
+    assert any(r.levelno == logging.ERROR and "HTTP 500" in r.getMessage() for r in caplog.records)
+    feed.errors.clear()
+    clock.now += timedelta(hours=1)
+    news.poll()
+    assert sorted(titles(news)) == ["Вывоз", "Фьорд"]
+    assert news.answer()["stale"] is None
 
 
 # --- Порядок списка ---
@@ -721,10 +846,7 @@ def test_no_seasons_is_season_one(seasons: Any) -> None:
 
 def test_season_older_than_window_not_listed() -> None:
     old = release("Полярный", "rutor", "2026-10-20", types=("serial",), seasons=[3])
-    fresh = [
-        release("Полярный", t, "2026-12-04", types=("serial",), seasons=[3]) for t in TRACKERS3[1:]
-    ]
-    news, *_ = make(page(collection("k", old, *fresh)))
+    news, *_ = make(page(collection("k", old, *serial("Полярный", "2026-12-04", [3]))))
     news.poll()
     assert seasons_of(news) == []
 
@@ -756,17 +878,22 @@ def test_season_confirmed_by_air_date(air_date: str, listed: bool) -> None:
     assert news.answer()["seasons"] == want
 
 
-def test_undated_last_season_listed() -> None:
+@pytest.mark.parametrize("old", [False, True], ids=["fresh", "old_release"])
+def test_undated_last_season_listed(old: bool) -> None:
     found = {"id": 9, "name": "Следопыт", "original_name": "", "first_air_date": "2018-01-01"}
     dates = ["2018-01-01", "2020-01-01", "2022-01-01", None]
     seasons = [{"season_number": n, "air_date": d} for n, d in enumerate(dates, 1)]
     tmdb = FakeTmdb(tv_answers={"Следопыт": [found]}, details={9: {"seasons": seasons}})
-    news, *_ = make(page(collection("k", *serial("Следопыт", "2026-11-25", [4]))), tmdb=tmdb)
+    news, feed, _, _ = make(
+        page(collection("k", *serial("Следопыт", "2026-11-25", [4]))), tmdb=tmdb
+    )
+    if old:
+        feed.base += serial("Следопыт", "2026-10-20", [4])
     news.poll()
-    assert news.answer()["seasons"] == [{"season": 4, "card": found}]
+    assert news.answer()["seasons"] == ([] if old else [{"season": 4, "card": found}])
 
 
-def test_old_season_rejected_not_retried(caplog: pytest.LogCaptureFixture) -> None:
+def test_old_season_rejected_and_retried_after_day(caplog: pytest.LogCaptureFixture) -> None:
     tmdb = FakeTmdb(details={5000: {"seasons": [{"season_number": 4, "air_date": "2020-03-01"}]}})
     news, _, _, clock = make(
         page(collection("k", *serial("Король Шакир", "2026-11-25", [4]))), tmdb=tmdb
@@ -775,10 +902,29 @@ def test_old_season_rejected_not_retried(caplog: pytest.LogCaptureFixture) -> No
         news.poll()
     assert seasons_of(news) == []
     assert warned(caplog, "Король Шакир", "4")
-    calls = (len(tmdb.tv_searches), len(tmdb.tv_calls))
-    clock.now += timedelta(hours=25)
+    calls = len(tmdb.tv_searches)
+    clock.now += timedelta(hours=1)
     news.poll()
-    assert (len(tmdb.tv_searches), len(tmdb.tv_calls)) == calls
+    assert len(tmdb.tv_searches) == calls
+    clock.now += timedelta(hours=24)
+    news.poll()
+    assert len(tmdb.tv_searches) > calls
+
+
+def test_refused_namesake_does_not_hide_new_season() -> None:
+    ted, cartoon = TED
+    tmdb = FakeTmdb(tv_answers={"Третий лишний": [ted], "ted": [ted]})
+    news, _, _, clock = make(
+        page(collection("a", *serial("Третий лишний", "2026-12-05", [1], original="ted"))),
+        page(collection("b", *serial("Третий лишний", "2026-12-20", [1], original="ted 2"))),
+        tmdb=tmdb,
+    )
+    news.poll()
+    assert seasons_of(news) == []
+    tmdb.tv_answers["Третий лишний"] = [ted, cartoon]
+    clock.now = datetime(2026, 12, 20, 12, tzinfo=UTC)
+    news.poll()
+    assert news.answer()["seasons"] == [{"season": 1, "card": cartoon}]
 
 
 def test_first_season_uses_first_air_date() -> None:
@@ -1215,9 +1361,54 @@ def test_key_not_in_error_log(status: int, body: bytes, caplog: pytest.LogCaptur
     assert "TMDB" in news.answer()["stale"]
 
 
-def test_jacred_adapter_maps_refused_connection() -> None:
+@pytest.mark.parametrize(
+    ("method", "arg"), [("page", 1), ("search", "Вывоз")], ids=["page", "search"]
+)
+def test_jacred_adapter_maps_refused_connection(method: str, arg: Any) -> None:
     with pytest.raises(FeedError):
-        HttpJacRed(f"http://127.0.0.1:{closed_port()}").page(1)
+        getattr(HttpJacRed(f"http://127.0.0.1:{closed_port()}"), method)(arg)
+
+
+# Раздачи из ответа приставки на «Титаны», 2026-12-28 (design.md torrent-news-namesakes, решение 2).
+FOUND_TITANS = [
+    {
+        "tracker": "ultradox",
+        "title": "Титаны (5 сезон) [+1 серия] [Оригинал] [1080p]",
+        "sid": 1,
+        "createTime": "2026-09-15T18:23:00Z",
+        "name": "Титаны",
+        "originalname": "Titany",
+        "relased": 2026,
+        "quality": 1080,
+        "seasons": [5],
+        "types": ["serial"],
+    },
+    {
+        "tracker": "rutracker",
+        "title": "Титаны / Teen Titans / Сезон: 5 / 13 серий [2005-2006, США, DVDRip, Sub]",
+        "sid": 2,
+        "createTime": "2011-01-05T22:33:00",
+        "name": "Титаны",
+        "originalname": "Teen Titans",
+        "relased": 2005,
+        "quality": 480,
+        "seasons": [5],
+        "types": ["multserial"],
+    },
+]
+
+
+def test_jacred_adapter_search() -> None:
+    with tmdb_stub(200, json.dumps(FOUND_TITANS).encode()) as (base, paths):
+        found = HttpJacRed(base).search("Титаны")
+    assert urlsplit(paths[0]).path == "/api/v1.0/torrents"
+    assert parse_qs(urlsplit(paths[0]).query) == {"search": ["Титаны"], "exact": ["true"]}
+    records = collection_releases(found, NOW, None, WINDOW_START)
+    assert {key: record.sids for key, record in records.items()} == {
+        ("seasons", "титаны", 5): {"ultradox": 1}
+    }
+    with tmdb_stub(200, b"{}") as (base, _), pytest.raises(FeedError):
+        HttpJacRed(base).search("Титаны")
 
 
 def test_tmdb_tv_adapter_paths() -> None:

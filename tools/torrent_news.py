@@ -2,7 +2,8 @@
 
 Раз в час читает изменения локального JacRed (`/sync/fdb/torrents`, нужен `opensync`) и
 отбирает фильмы и сезоны сериалов, у которых за 30 дней появились первые качественные раздачи на
-3+ трекерах. Сопоставляет их с TMDB (сезон — по дате выхода, правило в `_season`) и отдаёт
+3+ трекерах. Сопоставляет их с TMDB (сезон — по дате выхода, правило в `_season`), отсеивает те,
+у которых в базе JacRed есть старые раздачи (`_old_release`), и отдаёт
 `GET /news` → `{"stale": null | причина, "results": [карточка TMDB, …],
 "seasons": [{"season": номер, "card": карточка сериала TMDB}, …]}` по убыванию раздающих.
 Слушает только 127.0.0.1:9119, клиент — плагин Lampa `kp-reactions-fix` на той же приставке.
@@ -26,7 +27,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -47,6 +48,8 @@ EXCLUDED_TRACKERS = frozenset({"knaben", "subsplease", "toloka", "mazepa"})
 FILM_TYPES = frozenset({"movie", "multfilm"})
 SERIES_TYPES = frozenset({"serial", "multserial", "docuserial", "tvshow"})
 SEASON_LEAD = timedelta(days=365)
+# Насколько раньше даты выхода в TMDB может появиться раздача самого тайтла, а не тёзки.
+RELEASE_LEAD = timedelta(days=30)
 NOT_FOUND_RETRY = timedelta(days=1)
 STALE_POLL = timedelta(hours=2)
 STALE_COLLECTIONS = timedelta(hours=48)
@@ -75,6 +78,8 @@ class TmdbError(Exception):
 
 class JacRedFeed(Protocol):
     def page(self, time: int) -> dict[str, Any]: ...
+
+    def search(self, name: str) -> list[dict[str, Any]]: ...
 
 
 class TmdbSearch(Protocol):
@@ -134,10 +139,9 @@ class Releases:
 
 @dataclass(frozen=True)
 class Miss:
-    """Запись не сопоставлена; `final` — повтор не нужен, пока запись в окне (решение 4)."""
+    """Запись не попадает в список; через сутки она проверяется снова."""
 
     reason: str
-    final: bool = False
 
 
 @dataclass(frozen=True)
@@ -189,12 +193,21 @@ def _quality(release: dict[str, Any]) -> bool:
     )
 
 
-def collection_releases(torrents: dict[str, Any], now: datetime) -> dict[RecordKey, Releases]:
-    """Записи одной коллекции по видам: в одном `Key` бывают разные годы и сезоны."""
+def collection_releases(
+    torrents: Iterable[dict[str, Any]],
+    now: datetime,
+    since: datetime | None,
+    until: datetime | None = None,
+) -> dict[RecordKey, Releases]:
+    """Записи по видам из раздач с `createTime` от `since` до `until`: в одной коллекции бывают
+    разные годы и сезоны, а под одним названием — старые раздачи тёзки."""
     years = (now.year, now.year - 1)
     records: dict[RecordKey, Releases] = {}
-    for release in torrents.values():
+    for release in torrents:
         if not _quality(release):
+            continue
+        created = _created(release["createTime"])
+        if (since and created < since) or (until and created >= until):
             continue
         for kind in KINDS:
             for tag in kind.tags(release, years):
@@ -202,7 +215,7 @@ def collection_releases(torrents: dict[str, Any], now: datetime) -> dict[RecordK
                     release["name"],
                     release.get("originalname") or "",
                     tag,
-                    _created(release["createTime"]),
+                    created,
                     {release["trackerName"]: release.get("sid") or 0},
                 )
                 key = (kind.field, _norm(one.name), tag)
@@ -304,7 +317,6 @@ def load_state(
 @dataclass
 class NotFound:
     at: datetime
-    final: bool = False
 
 
 def _year(card: dict[str, Any]) -> int | None:
@@ -342,7 +354,7 @@ class News:
         self._tv: dict[int, dict[str, Any]] = {}
         self._last_ok: datetime | None = None
         self._failure: str | None = None
-        self._tmdb_error: str | None = None
+        self._match_error: str | None = None
         self._first_retry = FIRST_RETRY_S
         self._started = now = clock()
         loaded = load_state(state_path) if state_path is not None else None
@@ -351,6 +363,7 @@ class News:
             cursor, self._by_key, matches = loaded
             self._matches.update(matches)
             self._cursor = max(cursor, to_filetime(now - WINDOW))
+            self._expire(now)
             self._lists, _ = self._rebuild(now, search=False)
 
     def poll(self) -> float:
@@ -376,6 +389,9 @@ class News:
 
     def _poll(self) -> None:
         now = self._clock()
+        # До чтения страниц: перечитанная коллекция приходит уже без старых раздач
+        # (design.md torrent-news-namesakes, решение 4).
+        self._expire(now)
         cursor = self._cursor if self._cursor is not None else to_filetime(now - WINDOW)
         changed: dict[str, dict[RecordKey, Releases]] = {}
         collections = 0
@@ -384,14 +400,17 @@ class News:
             for item in answer["collections"]:
                 value = item["Value"]
                 # Коллекция приходит целиком: она заменяет записи своего `Key` (решение 4).
-                changed[item["Key"]] = collection_releases(value["torrents"], now)
+                changed[item["Key"]] = collection_releases(
+                    value["torrents"].values(), now, now - WINDOW
+                )
                 cursor = value["fileTime"]
                 collections += 1
             if not answer["nextread"]:
                 break
-        self._by_key.update(changed)
+        # Пустая коллекция заменяет прежние записи своего `Key`, но сама не хранится.
+        self._by_key = {k: records for k, records in (self._by_key | changed).items() if records}
         self._cursor = cursor
-        lists, tmdb_error = self._rebuild(now)
+        lists, match_error = self._rebuild(now)
         log.info(
             "poll: %d collections, %d films and %d seasons in list",
             collections,
@@ -400,15 +419,23 @@ class News:
         )
         with self._lock:
             self._lists = lists
-            self._tmdb_error = tmdb_error
+            self._match_error = match_error
             self._failure = None
             self._last_ok = now
         if self._state_path is not None:
             # Вне `_lock`: запись на eMMC не задерживает `/news`; ошибка — неудачный опрос.
             save_state(self._state_path, cursor, self._by_key, self._matches)
 
-    def _merged(self, now: datetime) -> dict[RecordKey, Releases]:
-        """Склейка по названию через все `Key`; в памяти остаются только записи окна."""
+    def _expire(self, now: datetime) -> None:
+        """Записи коллекций, чья первая раздача вышла из окна, забываются вместе с карточкой."""
+        for records in self._by_key.values():
+            for key in [k for k, record in records.items() if record.first < now - WINDOW]:
+                del records[key]
+                if isinstance(self._matches.get(key), dict):
+                    del self._matches[key]
+
+    def _merged(self) -> dict[RecordKey, Releases]:
+        """Склейка по названию через все `Key`; карточки исчезнувших записей забываются."""
         merged: dict[RecordKey, Releases] = {}
         for records in self._by_key.values():
             for key, record in records.items():
@@ -416,45 +443,33 @@ class News:
                     merged[key].add(record)
                 else:
                     merged[key] = record.copy()
-        expired = {key for key, record in merged.items() if record.first < now - WINDOW}
-        for records in self._by_key.values():
-            for key in expired.intersection(records):
-                del records[key]
-        self._matches = {
-            key: match
-            for key, match in self._matches.items()
-            if key in merged and key not in expired
-        }
-        self._by_key = {k: records for k, records in self._by_key.items() if records}
-        return {
-            key: record
-            for key, record in merged.items()
-            if key not in expired and len(record.sids) >= MIN_TRACKERS
-        }
+        self._matches = {key: match for key, match in self._matches.items() if key in merged}
+        return {key: record for key, record in merged.items() if len(record.sids) >= MIN_TRACKERS}
 
     def _rebuild(
         self, now: datetime, search: bool = True
     ) -> tuple[dict[str, list[dict[str, Any]]], str | None]:
-        """Списки и ошибка TMDB; без `search` — только по известным карточкам, без запросов."""
+        """Списки и ошибка сопоставления; без `search` — только по известным карточкам, без запросов."""
         kinds = {kind.field: kind for kind in KINDS}
         by_id: dict[str, dict[Any, tuple[dict[str, Any], Releases]]] = {f: {} for f in kinds}
-        tmdb_error = None
+        match_error = None
         # Ответы `search/tv` и `tv/{id}` живут один `_rebuild`: пак стоит один поиск (решение 5).
         self._tv_searches, self._tv = {}, {}
-        for key, record in self._merged(now).items():
+        for key, record in self._merged().items():
             kind = kinds[key[0]]
             error = None
             try:
                 card = self._match(key, kind, record, now, search)
-            except TmdbError as err:
+            except (TmdbError, FeedError) as err:
+                source = "TMDB" if isinstance(err, TmdbError) else "JacRed search"
                 card, error = (
                     None,
-                    f"TMDB failed for {record.name!r} ({kind.label} {record.tag}): {err}",
+                    f"{source} failed for {record.name!r} ({kind.label} {record.tag}): {err}",
                 )
             if error:
                 # Следующий опрос ищет запись снова: ошибка не запоминается (spec).
                 log.error("%s", error)
-                tmdb_error = error
+                match_error = error
             if card is None:
                 continue
             same = by_id[kind.field]
@@ -471,7 +486,7 @@ class News:
             ]
             for name, pairs in by_id.items()
         }
-        return lists, tmdb_error
+        return lists, match_error
 
     def _match(
         self, key: RecordKey, kind: Kind, record: Releases, now: datetime, search: bool
@@ -481,15 +496,27 @@ class News:
             return known
         if not search:
             return None
-        if known is not None and (known.final or now - known.at < NOT_FOUND_RETRY):
+        if known is not None and now - known.at < NOT_FOUND_RETRY:
             return None
         found = self._season(record) if kind is SEASONS else self._film(record)
-        if isinstance(found, Miss):
-            log.warning("TMDB: %r (%s %s): %s", record.name, kind.label, record.tag, found.reason)
-            self._matches[key] = NotFound(now, found.final)
-            return None
-        self._matches[key] = found
-        return found
+        if not isinstance(found, Miss):
+            card, released = found
+            old = self._old_release(key, record, released, now)
+            if old is None:
+                self._matches[key] = card
+                return card
+            found = Miss(f"old release {old:%Y-%m-%d}, TMDB id {card['id']}")
+        log.warning("not listed %r (%s %s): %s", record.name, kind.label, record.tag, found.reason)
+        self._matches[key] = NotFound(now)
+        return None
+
+    def _old_release(
+        self, key: RecordKey, record: Releases, released: datetime | None, now: datetime
+    ) -> datetime | None:
+        """Дата старой раздачи той же записи в базе JacRed; раздача задолго до выхода — тёзки."""
+        since = released - RELEASE_LEAD if released else None
+        found = collection_releases(self._feed.search(record.name), now, since, now - WINDOW)
+        return found[key].first if key in found else None
 
     def _named(
         self,
@@ -513,15 +540,15 @@ class News:
             if original in titles and near(card):
                 yield card
 
-    def _film(self, record: Releases) -> dict[str, Any] | Miss:
+    def _film(self, record: Releases) -> tuple[dict[str, Any], datetime | None] | Miss:
         def near(card: dict[str, Any]) -> bool:
             year = _year(card)
             return year is not None and abs(year - record.tag) <= 1
 
         card = next(self._named(record, FILMS.fields, self._tmdb.search, near), None)
-        return Miss("no match") if card is None else card
+        return Miss("no match") if card is None else (card, _date(card.get("release_date")))
 
-    def _season(self, record: Releases) -> dict[str, Any] | Miss:
+    def _season(self, record: Releases) -> tuple[dict[str, Any], datetime | None] | Miss:
         """Дата сезона в TMDB — не раньше чем за `SEASON_LEAD` до первой раздачи.
 
         Сезон без даты подходит, если идёт после всех сезонов с датой: TMDB заводит новый сезон
@@ -535,11 +562,10 @@ class News:
             last = max((n for n, date in dates.items() if date), default=0)
             undated_last = record.tag in dates and 0 < last < record.tag
             if undated_last or (aired and aired >= limit):
-                return card
+                return card, aired
             old = old or aired
         if old is not None:
-            lead = f"over {SEASON_LEAD.days} days before first release"
-            return Miss(f"aired {old:%Y-%m-%d}, {lead}", final=True)
+            return Miss(f"aired {old:%Y-%m-%d}, over {SEASON_LEAD.days} days before first release")
         return Miss("no match with air date")
 
     def _search_tv(self, query: str, _tag: int | None) -> list[dict[str, Any]]:
@@ -572,8 +598,8 @@ class News:
                 reasons.append(f"last poll at {self._last_ok:%Y-%m-%d %H:%M} UTC, over 2 h ago")
             if self._failure:
                 reasons.append(self._failure)
-            if self._tmdb_error:
-                reasons.append(self._tmdb_error)
+            if self._match_error:
+                reasons.append(self._match_error)
             if self._last_ok is not None and self._cursor is not None:
                 last = _from_filetime(self._cursor)
                 if now - last > STALE_COLLECTIONS:
@@ -602,14 +628,23 @@ class HttpJacRed:
     def __init__(self, base: str = "http://127.0.0.1:9117") -> None:
         self._base = base
 
-    def page(self, time: int) -> dict[str, Any]:
+    def _get(self, path: str, params: dict[str, Any], kind: type) -> Any:
         try:
-            data = _get_json(f"{self._base}/sync/fdb/torrents?time={time}", JACRED_TIMEOUT_S)
+            data = _get_json(f"{self._base}{path}?{urlencode(params)}", JACRED_TIMEOUT_S)
         except (OSError, ValueError) as err:
             raise FeedError(str(err)) from None
-        if not isinstance(data, dict):
-            raise FeedError("answer is not an object")
+        if not isinstance(data, kind):
+            raise FeedError(f"answer is not a {kind.__name__}")
         return data
+
+    def page(self, time: int) -> dict[str, Any]:
+        return dict(self._get("/sync/fdb/torrents", {"time": time}, dict))
+
+    def search(self, name: str) -> list[dict[str, Any]]:
+        """Все раздачи с этим названием: без `exact` ответ обрезан (design.md
+        torrent-news-namesakes, решение 2). Трекер назван иначе, чем в ленте."""
+        found = self._get("/api/v1.0/torrents", {"search": name, "exact": "true"}, list)
+        return [release | {"trackerName": release["tracker"]} for release in found]
 
 
 class HttpTmdb:
