@@ -532,12 +532,9 @@ class News:
         for card in self._named(record, SEASONS.fields, self._search_tv, lambda _: True):
             dates = self._air_dates(card, record.tag)
             aired = dates.get(record.tag)
-            if aired is None:
-                last = max((n for n, date in dates.items() if date), default=0)
-                if record.tag in dates and 0 < last < record.tag:
-                    return card
-                continue
-            if aired >= limit:
+            last = max((n for n, date in dates.items() if date), default=0)
+            undated_last = record.tag in dates and 0 < last < record.tag
+            if undated_last or (aired and aired >= limit):
                 return card
             old = old or aired
         if old is not None:
