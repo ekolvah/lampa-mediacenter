@@ -201,23 +201,25 @@ adb push .env /data/debian/opt/torrent-news/.env
 Поднять вручную (например, после ручной остановки):
 
 ```bash
-adb shell '/system/bin/sh /data/local/tmp/chroot-debian.sh /root/start.d/jacred.sh'
-adb shell '/system/bin/sh /data/local/tmp/chroot-debian.sh /root/start.d/trailer-search.sh'
-adb shell '/system/bin/sh /data/local/tmp/chroot-debian.sh /root/start.d/torrent-news.sh'
+adb shell 'su -mm -c "/system/bin/sh /data/local/tmp/chroot-debian.sh /root/start.d/jacred.sh"'
+adb shell 'su -mm -c "/system/bin/sh /data/local/tmp/chroot-debian.sh /root/start.d/trailer-search.sh"'
+adb shell 'su -mm -c "/system/bin/sh /data/local/tmp/chroot-debian.sh /root/start.d/torrent-news.sh"'
 ```
 
-Команды на приставке идут после `adb root` (`adb shell id` → `uid=0`). Запуск идемпотентен
+Запускать только через `su -mm -c`. Под `adb root` сервис остаётся в группе процессов adbd и молча
+умирает при `adb root` и `adb unroot`. Под `su` без `-mm` у команды своё пространство монтирования:
+скрипт не узнаёт сервис, поднятый при загрузке, и запускает рядом второй. Запуск идемпотентен
 (`start-stop-daemon`, pid-файл `<каталог сервиса>/<имя>.pid`): живой процесс —
 `already running pid=…`, код 0; упал на старте — хвост `run.log`, код 1.
 
 Перезапуск сервиса трейлеров (например, после обновления `trailer_service.py`):
 
 ```bash
-adb shell '/system/bin/sh /data/local/tmp/chroot-debian.sh -c "start-stop-daemon --stop --retry 5 --pidfile /opt/trailer-search/trailer-search.pid --exec /opt/trailer-search/venv/bin/python --remove-pidfile; bash /root/start.d/trailer-search.sh"'
+adb shell 'su -mm -c "/system/bin/sh /data/local/tmp/chroot-debian.sh -c \"start-stop-daemon --stop --retry 5 --pidfile /opt/trailer-search/trailer-search.pid --exec /opt/trailer-search/venv/bin/python --remove-pidfile; bash /root/start.d/trailer-search.sh\""'
 ```
 
-JacRed после `pkill JacRed` завершается ~20 с: дождаться, пока `pidof JacRed` опустеет, и
-только потом запускать `start.d/jacred.sh`.
+JacRed после `pkill JacRed` завершается от 20 с до 1,5 минуты (дописывает базу): дождаться, пока
+`pidof JacRed` опустеет, и только потом запускать `start.d/jacred.sh`.
 
 ### Если после перезагрузки поиск не работает
 
@@ -280,14 +282,14 @@ JacRed отвечает только из своей базы — в отлич�
 в момент запроса. Значит база должна пополняться сама, иначе поиск в Lampa
 постепенно перестанет находить свежие релизы.
 
-**Штатный механизм — синхронизация с `jac-red.ru`,** раз в сутки:
+**Штатный механизм — синхронизация с `jac-red.ru`,** раз в два часа:
 
 ```json
 "syncapi": "https://jac-red.ru",
-"timeSync": 1440,
+"timeSync": 120,
 ```
 
-Новый `syncapi` применяется только после перезапуска JacRed.
+Новые `syncapi` и `timeSync` применяются только после перезапуска JacRed.
 
 Шаблонный `sync.jacred.stream` отсюда не работает: его Cloudflare отвечает нашему
 IP страницей «Sorry, you have been blocked». Это гео-правило WAF, а не реакция на
@@ -305,10 +307,13 @@ curl -s https://jac-red.ru/sync/conf     # {"fbd":true,...}
 курсор сохраняется в `lastsync.txt`, поэтому перезапуск продолжает с того же
 места, а не с начала. Кредов трекеров и FlareSolverr для этого не нужно.
 
+Почему 120: пауза после прохода одна и та же, удался он или нет (`timeSync` плюс 1–5 минут), а первый
+проход при загрузке может опередить Wi‑Fi и сорваться. Реже — дольше ждать повтора; чаще — больше
+записи на eMMC: каждый проход, даже пустой, целиком переписывает `Data/masterDb.bz` (66 МБ, 24–39 с).
+
 Скорость — примерно час исходного времени за минуту работы (пачка ~2000 раздач
-за 3–6 с продвигает курсор минут на 45). Суточный проход добирает сутки за
-минуту; заметно это только на первом догоне после переливки дампа, где отставание
-измеряется неделями.
+за 3–6 с продвигает курсор минут на 45). Заметно это только на первом догоне после
+переливки дампа, где отставание измеряется неделями.
 
 Не путать с `opensync` — это про обратное направление: отдавать наши
 `/sync/torrents`, `/sync/fdb`, `/sync/conf`. У нас `true`, но только на loopback
@@ -360,8 +365,10 @@ adb shell su -c 'grep "^sync:" /data/debian/opt/jacred/run.log | tail -5'
 
 В строках вида `sync: [12] time=… (2026-02-04 12:03:28) | 1995 torrents,
 nextread=True` дата — это докуда база догналась.
-Если в хвосте лога вместо таких строк `missing fbd` и `added 0`, значит,
-`syncapi` отдаёт не данные. Причину покажет `curl -s <syncapi>/sync/conf` изнутри chroot.
+Если в хвосте лога вместо таких строк `missing fbd` и `added 0`, JacRed не получил `fbd`: либо
+`syncapi` отдаёт не данные, либо в момент прохода не было сети — строка одна и та же. Различает
+`curl -s <syncapi>/sync/conf` изнутри chroot: отдаёт `"fbd":true` — сервер исправен, JacRed повторит
+проход сам через `timeSync`.
 
 Застрявшую синхронизацию видно и без лога: плагин `kp-reactions-fix.js` при
 каждом открытии «Торрентов» спрашивает `GET /lastupdatedb` и показывает в Lampa
