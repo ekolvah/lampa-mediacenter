@@ -43,7 +43,7 @@
 
 ## 5. Deliver
 
-- [ ] 5.1 `agent-process archive_change jacred-sync-interval`, `gh pr create --title "fix:
+- [x] 5.1 `agent-process archive_change jacred-sync-interval`, `gh pr create --title "fix:
   jacred-sync-interval" --body-file <report>` (issue — простой ссылкой), `gh pr merge <PR> --auto
   --squash`, `agent-process wait_for_pr <PR>`.
 
