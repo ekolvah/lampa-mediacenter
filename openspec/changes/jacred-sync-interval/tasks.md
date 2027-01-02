@@ -23,10 +23,10 @@
 
 Группа меняет приставку: только с согласия пользователя; 3.1 и 3.2 — когда никто не смотрит.
 
-- [ ] 3.1 Снапшот по docs/snapshots-convention.md: `NOTES.md`, затем `adb root` и `adb pull`
+- [x] 3.1 Снапшот по docs/snapshots-convention.md: `NOTES.md`, затем `adb root` и `adb pull`
   `/data/debian/opt/jacred/init.conf` в `before/` (`adb exec-out "su -c 'cat …'"` портит файлы). Проверка:
   sha256 совпадает с приставкой.
-- [ ] 3.2 В `init.conf` заменить `"timeSync": 1440` на `"timeSync": 120`, перезапустить JacRed по
+- [x] 3.2 В `init.conf` заменить `"timeSync": 1440` на `"timeSync": 120`, перезапустить JacRed по
   доку. Проверка: `diff` со снапшотом — одна строка; в `run.log` есть `config (start) from init.conf applied`;
   первый проход закончился с числом раздач больше нуля; время записи `masterDb.bz` в нём — в
   `NOTES.md` (строка `JsonStream.Write slow`; её нет — меньше 5 с).
@@ -36,8 +36,8 @@
 
 ## 4. Verify
 
-- [ ] 4.1 `/simplify`, коммит его правок.
-- [ ] 4.2 `openspec validate --strict --all` и
+- [x] 4.1 `/simplify`, коммит его правок.
+- [x] 4.2 `openspec validate --strict --all` и
   `pre-commit run --hook-stage manual --all-files --show-diff-on-failure`.
 
 ## 5. Deliver
